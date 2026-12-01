@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maha Diamond | مها دايموند</title>
+  <link rel="icon" href="assets/logo.webp">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&family=Playfair+Display:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- LOGIN -->
+<section id="login-screen" class="login-wrap">
+  <form id="loginForm" class="login-card tilt">
+    <div class="logo-3d"><img src="assets/logo.webp" alt="Maha Diamond"></div>
+    <h1 class="brand-title gold-text">Maha Diamond</h1>
+    <p class="brand-sub">نظام إدارة المخزون والمبيعات · Inventory & Sales</p>
+    <label>اسم المستخدم · Username<input name="username" required autocomplete="username"></label>
+    <label>كلمة المرور · Password<input name="password" type="password" required autocomplete="current-password"></label>
+    <button class="btn block" type="submit">دخول · Sign in</button>
+    <p id="loginError" class="error"></p>
+  </form>
+</section>
+
+<!-- APP SHELL -->
+<div id="app" class="app hidden">
+  <aside class="sidebar">
+    <div class="side-brand">
+      <img src="assets/logo.webp" alt="">
+      <div><b class="gold-text">MAHA</b><small>DIAMOND</small></div>
+    </div>
+    <nav>
+      <button class="nav-btn active" data-page="dashboard"><i>◆</i> الرئيسية · Dashboard</button>
+      <button class="nav-btn" data-page="pos" data-perm="can_sell"><i>◆</i> المبيعات · POS</button>
+      <button class="nav-btn" data-page="invoices" data-perm="can_sell"><i>◆</i> الفواتير · Invoices</button>
+      <button class="nav-btn" data-page="inventory"><i>◆</i> المخزون · Inventory</button>
+      <button class="nav-btn" data-page="sheet"><i>◆</i> Google Sheet</button>
+      <button class="nav-btn" data-page="admin" data-perm="can_manage_users"><i>◆</i> الصلاحيات · Admin</button>
+    </nav>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <button id="menuBtn" class="icon-btn" aria-label="menu">☰</button>
+      <div class="top-title gold-text">Maha Diamond</div>
+      <div class="top-right">
+        <div class="user-chip"><b id="uName"></b><small id="uRole"></small></div>
+        <span id="syncStatus" class="sync-dot"></span>
+        <small id="syncTime" class="muted"></small>
+        <button class="btn ghost sm" data-sync>⟳ Sync Now</button>
+        <button id="logoutBtn" class="btn ghost sm">خروج · Logout</button>
+      </div>
+    </header>
+
+    <!-- DASHBOARD -->
+    <section class="page" id="page-dashboard">
+      <div class="kpis">
+        <div class="card kpi tilt"><span>مبيعات اليوم · Today</span><b id="kToday">—</b></div>
+        <div class="card kpi tilt"><span>إيرادات الشهر · Monthly</span><b id="kMonth">—</b></div>
+        <div class="card kpi tilt"><span>القطع بالمخزن · Pieces</span><b id="kPieces">—</b></div>
+        <div class="card kpi tilt warn"><span>تنبيه نقص · Low stock</span><b id="kLow">—</b><small id="kLowHint"></small></div>
+      </div>
+      <div class="card">
+        <div class="toolbar">
+          <div class="seg">
+            <button data-mirror="inventory" class="active">المخزون · Inventory</button>
+            <button data-mirror="sales">المبيعات · Sales</button>
+          </div>
+          <input id="mirrorSearch" class="search" placeholder="بحث… · Search">
+        </div>
+        <div id="mirrorTable" class="tbl"></div>
+      </div>
+    </section>
+
+    <!-- POS -->
+    <section class="page hidden" id="page-pos">
+      <div class="pos-grid">
+        <div class="card">
+          <input id="posSearch" class="search" placeholder="ابحث عن صنف… · Search item">
+          <div id="posResults" class="item-grid"></div>
+        </div>
+        <div class="card cart">
+          <div id="editBanner" class="banner hidden"></div>
+          <h3>سلة الفاتورة · Cart</h3>
+          <div class="tbl"><table>
+            <thead><tr><th>الصنف</th><th>الكمية</th><th>خصم</th><th>الإجمالي</th><th></th></tr></thead>
+            <tbody id="cartBody"></tbody>
+          </table></div>
+          <div class="cust">
+            <input id="custName" placeholder="اسم العميل · Customer">
+            <input id="custPhone" placeholder="الهاتف · Phone">
+            <select id="payMethod"></select>
+            <input id="custNotes" placeholder="ملاحظات · Notes">
+          </div>
+          <div class="totals">
+            <div><span>المجموع الفرعي</span><b id="subTotal">0</b></div>
+            <div><span>الخصم</span><b id="discTotal">0</b></div>
+            <div class="grand"><span>الإجمالي</span><b id="grandTotal">0</b></div>
+          </div>
+          <button id="checkoutBtn" class="btn block">إتمام البيع · Checkout</button>
+          <button id="cancelEditBtn" class="btn ghost block hidden">إلغاء التعديل · Cancel edit</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- INVOICES -->
+    <section class="page hidden" id="page-invoices">
+      <div class="card">
+        <div class="toolbar">
+          <input id="invoiceSearch" class="search" placeholder="بحث برقم الفاتورة أو العميل… · Search">
+        </div>
+        <div id="invoiceTable" class="tbl"></div>
+      </div>
+    </section>
+
+    <!-- INVENTORY -->
+    <section class="page hidden" id="page-inventory">
+      <div class="card">
+        <div class="chips" id="catChips"></div>
+        <div class="toolbar">
+          <input id="invSearch" class="search" placeholder="بحث… · Search">
+          <button id="addItemBtn" class="btn sm">+ صنف جديد · New item</button>
+        </div>
+        <div id="invTable" class="tbl"></div>
+      </div>
+    </section>
+
+    <!-- LIVE SHEET -->
+    <section class="page hidden" id="page-sheet">
+      <div class="card sheet-frame">
+        <iframe id="sheetFrame" title="Live Google Sheet"></iframe>
+      </div>
+    </section>
+
+    <!-- ADMIN -->
+    <section class="page hidden" id="page-admin">
+      <div class="card">
+        <div class="toolbar">
+          <h3>المستخدمون والصلاحيات · Users</h3>
+          <button id="addUserBtn" class="btn sm">+ مستخدم جديد · New user</button>
+        </div>
+        <div id="usersTable" class="tbl"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ITEM MODAL -->
+<div id="itemModal" class="modal hidden">
+  <form id="itemForm" class="modal-box">
+    <h3 id="itemTitle"></h3>
+    <input type="hidden" name="ItemID">
+    <div class="grid2">
+      <label>التصنيف · Category<select name="Category"></select></label>
+      <label>اسم الصنف · Name<input name="ItemName" required></label>
+      <label>العيار · Karat<select name="Karat"></select></label>
+      <label>الوزن (جم) · Weight<input name="Weight_g" type="number" step="0.01" min="0"></label>
+      <label>الكمية · Quantity<input name="Quantity" type="number" min="0" required></label>
+      <label>السعر · Unit price<input name="UnitPrice" type="number" step="0.01" min="0" required></label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" type="submit">حفظ · Save</button>
+      <button type="button" class="btn ghost" data-close="itemModal">إلغاء · Cancel</button>
+    </div>
+  </form>
+</div>
+
+<!-- USER MODAL -->
+<div id="userModal" class="modal hidden">
+  <form id="userForm" class="modal-box">
+    <h3 id="userTitle"></h3>
+    <div class="grid2">
+      <label>اسم المستخدم · Username<input name="username" required></label>
+      <label>الاسم الكامل · Full name<input name="fullName" required></label>
+      <label>كلمة المرور · Password<input name="password" type="password"></label>
+      <label>الدور · Role<select name="role"><option value="Staff">Staff · موظف</option><option value="Admin">Admin · مدير</option></select></label>
+    </div>
+    <p class="muted">الصلاحيات · Permissions</p>
+    <div id="permBoxes" class="perm-grid"></div>
+    <div class="modal-actions">
+      <button class="btn" type="submit">حفظ · Save</button>
+      <button type="button" class="btn ghost" data-close="userModal">إلغاء · Cancel</button>
+    </div>
+  </form>
+</div>
+
+<div id="toasts" class="toasts"></div>
+
+<script src="config.js"></script>
+<script src="app.js" defer></script>
+</body>
+</html>
