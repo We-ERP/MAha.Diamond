@@ -5,6 +5,7 @@
   --depth: 0 1px 0 rgba(255,255,255,.6) inset, 0 22px 44px -14px rgba(0,0,0,.55), 0 5px 0 #d9c58a;
 }
 *{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
 body{
   margin:0;min-height:100vh;color:var(--cream);font-family:Cairo,system-ui,sans-serif;
   background:
@@ -18,8 +19,8 @@ h1,h2,h3,.brand-title,.top-title{font-family:'Playfair Display',serif;margin:.2e
 .muted{color:#c9b58a;font-size:13px}
 .gold-text{background:linear-gradient(90deg,#8a6d1d,#D4AF37,#F3E5AB,#D4AF37,#8a6d1d);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:0 2px 0 rgba(0,0,0,.2)}
 
-/* ---------- Login ---------- */
-.login-wrap{min-height:100vh;display:grid;place-items:center;padding:20px;perspective:1400px}
+/* ---------- Login (static, no movement) ---------- */
+.login-wrap{min-height:100vh;display:grid;place-items:center;padding:20px}
 .login-card{
   width:min(440px,100%);padding:38px 30px;border-radius:26px;color:var(--ink);
   background:linear-gradient(145deg,#fffdf6,#f3e7c9);
@@ -28,12 +29,29 @@ h1,h2,h3,.brand-title,.top-title{font-family:'Playfair Display',serif;margin:.2e
   display:flex;flex-direction:column;gap:14px;text-align:center
 }
 .login-card label{text-align:start;font-weight:600;font-size:14px;color:var(--burg-1)}
-.login-card .brand-title{font-size:34px;margin:0}
+.logo-wrap{display:flex;justify-content:center}
+.login-logo{width:130px;display:block;filter:drop-shadow(0 12px 16px rgba(74,14,23,.4))}
 .brand-sub{color:#8a6d1d;margin:0 0 6px;font-size:14px}
-.logo-3d{perspective:600px}
-.logo-3d img{width:140px;display:block;margin:0 auto;animation:float 5s ease-in-out infinite;filter:drop-shadow(0 14px 18px rgba(74,14,23,.45))}
-@keyframes float{0%,100%{transform:translateY(0) rotateY(0)}50%{transform:translateY(-10px) rotateY(10deg)}}
 .error{color:#b3261e;font-weight:600;min-height:1em;margin:0}
+
+/* Brand name: burgundy text inside a gold neon frame */
+.brand-neon{
+  display:inline-block;align-self:center;margin:4px auto 2px;padding:10px 26px;border-radius:16px;
+  font-size:32px;font-weight:700;color:var(--burg-1);background:#fffaf0;
+  border:2px solid var(--gold-1);
+  box-shadow:
+    0 0 0 3px rgba(243,229,171,.55),
+    0 0 6px #F3E5AB,
+    0 0 14px rgba(212,175,55,.95),
+    0 0 28px rgba(212,175,55,.7),
+    inset 0 0 10px rgba(212,175,55,.45);
+  text-shadow:0 1px 0 rgba(255,255,255,.7);
+  animation:neon 2.6s ease-in-out infinite
+}
+@keyframes neon{
+  0%,100%{box-shadow:0 0 0 3px rgba(243,229,171,.55),0 0 6px #F3E5AB,0 0 14px rgba(212,175,55,.95),0 0 28px rgba(212,175,55,.7),inset 0 0 10px rgba(212,175,55,.45)}
+  50%{box-shadow:0 0 0 3px rgba(243,229,171,.35),0 0 4px #F3E5AB,0 0 10px rgba(212,175,55,.8),0 0 20px rgba(212,175,55,.5),inset 0 0 8px rgba(212,175,55,.3)}
+}
 
 /* ---------- Inputs ---------- */
 input,select{
@@ -47,7 +65,7 @@ label{display:block;font-size:13px;color:var(--gold-2)}
 .search{max-width:360px;margin:0}
 input.mini{width:90px;margin:0;padding:6px}
 
-/* ---------- Buttons (3D pressable) ---------- */
+/* ---------- Buttons ---------- */
 .btn{
   font:inherit;font-weight:800;border:0;border-radius:14px;padding:12px 20px;cursor:pointer;color:#2D060C;
   background:linear-gradient(180deg,#F3E5AB,#D4AF37 55%,#b8922a);
@@ -62,19 +80,19 @@ input.mini{width:90px;margin:0;padding:6px}
 .btn.danger{background:linear-gradient(180deg,#e26a6a,#8b1a1a);color:#fff;box-shadow:0 6px 0 #4a0b0b,0 14px 24px -8px rgba(0,0,0,.6)}
 .btn.sm{padding:8px 13px;font-size:13px;border-radius:11px}
 .btn.block{width:100%;margin-top:6px}
-.icon-btn{background:none;border:1px solid rgba(212,175,55,.5);color:var(--gold-2);border-radius:10px;padding:6px 10px;font-size:18px;display:none}
+.icon-btn{background:none;border:1px solid rgba(212,175,55,.5);color:var(--gold-2);border-radius:10px;padding:6px 10px;font-size:18px;display:none;cursor:pointer}
 
 /* ---------- Layout ---------- */
 .app{display:flex;min-height:100vh}
 .sidebar{
-  width:260px;flex-shrink:0;padding:22px 14px;position:sticky;top:0;height:100vh;
+  width:260px;flex-shrink:0;padding:22px 14px;position:sticky;top:0;height:100vh;overflow-y:auto;
   background:linear-gradient(180deg,#3d0b15,#22040a);
   border-inline-start:1px solid rgba(212,175,55,.45);
   box-shadow:inset -2px 0 0 rgba(212,175,55,.2),12px 0 34px rgba(0,0,0,.45);
-  transition:transform .3s ease
+  transition:transform .3s ease;z-index:40
 }
 .side-brand{display:flex;align-items:center;gap:12px;padding:6px 8px 22px;border-bottom:1px solid rgba(212,175,55,.25);margin-bottom:18px}
-.side-brand img{width:52px;filter:drop-shadow(0 6px 8px rgba(0,0,0,.5));animation:float 5s ease-in-out infinite}
+.side-brand img{width:52px;filter:drop-shadow(0 6px 8px rgba(0,0,0,.5))}
 .side-brand b{font-family:'Playfair Display',serif;font-size:22px;display:block;letter-spacing:3px}
 .side-brand small{color:var(--gold-2);letter-spacing:4px;font-size:11px}
 .nav-btn{
@@ -85,6 +103,7 @@ input.mini{width:90px;margin:0;padding:6px}
 .nav-btn i{color:var(--gold-1);font-style:normal}
 .nav-btn:hover{transform:translateX(-4px);background:rgba(212,175,55,.08)}
 .nav-btn.active{background:linear-gradient(145deg,#F3E5AB,#D4AF37 60%,#9c7b22);color:#2D060C;box-shadow:0 6px 0 #5e4a12,0 16px 26px rgba(0,0,0,.55)}
+.nav-overlay{display:none}
 main{flex:1;min-width:0;padding:22px 26px 40px}
 .topbar{
   display:flex;align-items:center;gap:16px;justify-content:space-between;flex-wrap:wrap;
@@ -103,7 +122,7 @@ main{flex:1;min-width:0;padding:22px 26px 40px}
 .sync-dot.err{background:#e05a5a;box-shadow:0 0 10px #e05a5a}
 @keyframes pulse{50%{opacity:.3}}
 
-/* ---------- Cards (3D tilt) ---------- */
+/* ---------- Cards ---------- */
 .card{
   background:linear-gradient(160deg,#fffdf7,#f5ead0);color:var(--ink);border-radius:20px;padding:22px;margin-bottom:20px;
   border:1px solid rgba(212,175,55,.65);box-shadow:var(--depth);position:relative
@@ -130,7 +149,7 @@ main{flex:1;min-width:0;padding:22px 26px 40px}
 .chip.active{background:linear-gradient(180deg,#4A0E17,#2D060C);color:var(--gold-2);border-color:var(--gold-1)}
 
 /* ---------- Tables ---------- */
-.tbl{overflow-x:auto;border-radius:14px}
+.tbl{overflow-x:auto;border-radius:14px;-webkit-overflow-scrolling:touch}
 table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
 th{background:linear-gradient(180deg,#5a1424,#2D060C);color:var(--gold-2);padding:11px 10px;font-weight:700;white-space:nowrap;position:sticky;top:0}
 th:first-child{border-start-start-radius:12px}th:last-child{border-start-end-radius:12px}
@@ -145,8 +164,6 @@ td.empty{text-align:center;color:#8a6d1d;padding:26px}
 .badge{padding:3px 10px;border-radius:999px;background:#4A0E17;color:var(--gold-2);font-size:12px;font-weight:700}
 .badge.gold{background:linear-gradient(180deg,#F3E5AB,#D4AF37);color:#2D060C}
 .tag{display:inline-block;margin:2px;padding:2px 8px;border-radius:8px;background:#f1e4bf;color:var(--burg-1);font-size:11px;font-weight:700}
-.sheet-frame{padding:0;overflow:hidden}
-.sheet-frame iframe{width:100%;height:78vh;border:0;border-radius:20px}
 
 /* ---------- POS ---------- */
 .pos-grid{display:grid;grid-template-columns:1.2fr .8fr;gap:20px;align-items:start}
@@ -171,7 +188,7 @@ td.empty{text-align:center;color:#8a6d1d;padding:26px}
 .banner{background:linear-gradient(90deg,#D4AF37,#F3E5AB,#D4AF37);color:#2D060C;font-weight:800;padding:10px 14px;border-radius:12px;margin-bottom:12px}
 
 /* ---------- Modals ---------- */
-.modal{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;background:rgba(20,2,6,.72);backdrop-filter:blur(5px);perspective:1200px}
+.modal{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;background:rgba(20,2,6,.72);backdrop-filter:blur(5px)}
 .modal-box{
   width:min(560px,100%);max-height:92vh;overflow:auto;padding:26px;border-radius:24px;
   background:linear-gradient(160deg,#fffdf7,#f3e5c0);color:var(--ink);border:2px solid var(--gold-1);
@@ -179,11 +196,11 @@ td.empty{text-align:center;color:#8a6d1d;padding:26px}
 }
 .modal-box h3{color:var(--burg-1);font-size:22px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
+.modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
 .perm-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .perm{display:flex;gap:8px;align-items:center;background:#fff8e6;border:1px solid #e3cd8a;border-radius:10px;padding:8px 10px;font-size:13px;color:var(--burg-1)}
 .perm input{width:auto;margin:0}
-@keyframes pop{from{transform:perspective(900px) rotateX(16deg) scale(.92);opacity:0}to{transform:none;opacity:1}}
+@keyframes pop{from{transform:scale(.94);opacity:0}to{transform:none;opacity:1}}
 
 /* ---------- Toasts ---------- */
 .toasts{position:fixed;bottom:22px;inset-inline-end:22px;display:flex;flex-direction:column;gap:10px;z-index:99}
@@ -191,16 +208,36 @@ td.empty{text-align:center;color:#8a6d1d;padding:26px}
 .toasts .ok{background:linear-gradient(180deg,#F3E5AB,#D4AF37);color:#2D060C}
 .toasts .bad{background:linear-gradient(180deg,#e26a6a,#8b1a1a);color:#fff}
 
-/* ---------- Responsive ---------- */
-@media (max-width:1000px){
+/* ---------- Tablet ---------- */
+@media (max-width:1100px){
   .pos-grid{grid-template-columns:1fr}
 }
+
+/* ---------- Mobile (drawer navigation) ---------- */
 @media (max-width:860px){
   .icon-btn{display:inline-block}
-  .sidebar{position:fixed;inset-block:0;inset-inline-end:0;z-index:40;transform:translateX(105%)}
+  .sidebar{
+    position:fixed;top:0;bottom:0;right:0;height:100vh;width:272px;max-width:82vw;
+    transform:translateX(105%);box-shadow:-12px 0 34px rgba(0,0,0,.6)
+  }
   .app.menu-open .sidebar{transform:none}
-  main{padding:14px}
+  .app.menu-open .nav-overlay{display:block;position:fixed;inset:0;z-index:35;background:rgba(10,1,4,.6);backdrop-filter:blur(2px)}
+  main{padding:14px 12px 30px}
+  .topbar{padding:12px;margin-bottom:16px;gap:10px}
+  .top-title{font-size:20px;order:-1;flex:1}
+  .top-right{width:100%;justify-content:space-between}
+  .user-chip{padding:4px 10px}
   .grid2,.perm-grid,.cart .cust{grid-template-columns:1fr}
   .search{max-width:100%}
-  .top-title{font-size:20px}
+  .kpis{grid-template-columns:1fr 1fr;gap:12px}
+  .kpi b{font-size:20px}
+  .card{padding:16px}
+  .item-grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+  .seg{width:100%}
+  .seg button{flex:1;padding:9px 8px;font-size:13px}
+  .brand-neon{font-size:26px;padding:8px 18px}
+  .login-card{padding:28px 20px}
+}
+@media (max-width:420px){
+  .kpis{grid-template-columns:1fr}
 }

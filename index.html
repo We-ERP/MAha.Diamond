@@ -2,9 +2,9 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Maha Diamond | مها دايموند</title>
-  <link rel="icon" href="assets/logo.webp">
+  <link rel="icon" href="data:,">
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&family=Playfair+Display:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -12,9 +12,9 @@
 
 <!-- LOGIN -->
 <section id="login-screen" class="login-wrap">
-  <form id="loginForm" class="login-card tilt">
-    <div class="logo-3d"><img src="assets/logo.webp" alt="Maha Diamond"></div>
-    <h1 class="brand-title gold-text">Maha Diamond</h1>
+  <form id="loginForm" class="login-card">
+    <div class="logo-wrap"><img data-logo alt="Maha Diamond" class="login-logo"></div>
+    <h1 class="brand-neon">Maha Diamond</h1>
     <p class="brand-sub">نظام إدارة المخزون والمبيعات · Inventory & Sales</p>
     <label>اسم المستخدم · Username<input name="username" required autocomplete="username"></label>
     <label>كلمة المرور · Password<input name="password" type="password" required autocomplete="current-password"></label>
@@ -25,9 +25,11 @@
 
 <!-- APP SHELL -->
 <div id="app" class="app hidden">
+  <div id="navOverlay" class="nav-overlay"></div>
+
   <aside class="sidebar">
     <div class="side-brand">
-      <img src="assets/logo.webp" alt="">
+      <img data-logo alt="">
       <div><b class="gold-text">MAHA</b><small>DIAMOND</small></div>
     </div>
     <nav>
@@ -35,7 +37,6 @@
       <button class="nav-btn" data-page="pos" data-perm="can_sell"><i>◆</i> المبيعات · POS</button>
       <button class="nav-btn" data-page="invoices" data-perm="can_sell"><i>◆</i> الفواتير · Invoices</button>
       <button class="nav-btn" data-page="inventory"><i>◆</i> المخزون · Inventory</button>
-      <button class="nav-btn" data-page="sheet"><i>◆</i> Google Sheet</button>
       <button class="nav-btn" data-page="admin" data-perm="can_manage_users"><i>◆</i> الصلاحيات · Admin</button>
     </nav>
   </aside>
@@ -46,9 +47,7 @@
       <div class="top-title gold-text">Maha Diamond</div>
       <div class="top-right">
         <div class="user-chip"><b id="uName"></b><small id="uRole"></small></div>
-        <span id="syncStatus" class="sync-dot"></span>
-        <small id="syncTime" class="muted"></small>
-        <button class="btn ghost sm" data-sync>⟳ Sync Now</button>
+        <span id="syncStatus" class="sync-dot" title="Live sync"></span>
         <button id="logoutBtn" class="btn ghost sm">خروج · Logout</button>
       </div>
     </header>
@@ -126,13 +125,6 @@
       </div>
     </section>
 
-    <!-- LIVE SHEET -->
-    <section class="page hidden" id="page-sheet">
-      <div class="card sheet-frame">
-        <iframe id="sheetFrame" title="Live Google Sheet"></iframe>
-      </div>
-    </section>
-
     <!-- ADMIN -->
     <section class="page hidden" id="page-admin">
       <div class="card">
@@ -188,6 +180,7 @@
 <div id="toasts" class="toasts"></div>
 
 <script src="config.js"></script>
+<script src="logo.js"></script>
 <script src="app.js" defer></script>
 </body>
 </html>

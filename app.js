@@ -1,4 +1,4 @@
-/* Maha Diamond — front-end logic */
+/* Maha Diamond — front-end logic (live auto-sync, desktop + mobile) */
 const CFG = window.MAHA_CONFIG;
 const SESSION_KEY = 'maha_session';
 const $ = (s, r = document) => r.querySelector(s);
@@ -16,7 +16,7 @@ const PERMS = [
   ['can_manage_users', 'إدارة المستخدمين · Manage users']
 ];
 
-const S = { user: null, data: null, cart: [], editId: null, origQty: {}, mirror: 'inventory', cat: 'all', timer: null };
+const S = { user: null, data: null, cart: [], editId: null, origQty: {}, mirror: 'inventory', cat: 'all', timer: null, syncing: false };
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = v => Number(v) || 0;
@@ -52,18 +52,22 @@ async function api(action, payload = {}) {
   return json.data;
 }
 
-async function sync(silent = false) {
+/* Automatic sync: runs on a timer, when the tab regains focus, and after every change. */
+async function sync(silent = true) {
+  if (S.syncing) return;
+  S.syncing = true;
   const dot = $('#syncStatus');
   dot.className = 'sync-dot busy';
   try {
     S.data = await api('getData');
     dot.className = 'sync-dot ok';
-    $('#syncTime').textContent = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
     renderAll();
   } catch (err) {
     dot.className = 'sync-dot err';
     if (/Invalid username/.test(err.message)) return logout();
     if (!silent) toast(err.message, false);
+  } finally {
+    S.syncing = false;
   }
 }
 
@@ -86,7 +90,6 @@ function showPage(p) {
   $$('.page').forEach(s => s.classList.toggle('hidden', s.id !== 'page-' + p));
   $$('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.page === p));
   $('.app').classList.remove('menu-open');
-  if (p === 'sheet') $('#sheetFrame').src = CFG.SHEET_EMBED_URL;
 }
 
 function logout() {
@@ -251,7 +254,7 @@ async function deleteItem(id) {
   await run(async () => {
     await api('deleteItem', { itemId: id });
     toast('تم الحذف · Deleted');
-    await sync(true);
+    await sync();
   });
 }
 
@@ -314,7 +317,7 @@ async function deleteInvoice(id) {
   await run(async () => {
     await api('deleteSale', { invoiceId: id });
     toast('تم الحذف واسترجاع المخزون · Deleted & stock restored');
-    await sync(true);
+    await sync();
   });
 }
 
@@ -337,6 +340,7 @@ function printReceipt(r) {
 <style>
   body{font-family:Cairo,sans-serif;color:#2D060C;margin:0;padding:24px;background:#fff}
   .r{max-width:440px;margin:auto;padding:26px;border:3px double #D4AF37;border-radius:14px;background:linear-gradient(160deg,#fffdf6,#f5ebcf)}
+  .logo{width:78px;display:block;margin:0 auto 6px}
   h1{font-family:'Playfair Display',serif;color:#4A0E17;text-align:center;margin:0;letter-spacing:3px}
   .sub{text-align:center;color:#8a6d1d;font-size:12px;margin-bottom:14px}
   table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
@@ -347,6 +351,7 @@ function printReceipt(r) {
   .foot{text-align:center;font-size:11px;color:#8a6d1d;margin-top:16px}
   @media print{body{padding:0}}
 </style></head><body><div class="r">
+  <img class="logo" src="${window.MAHA_LOGO}" alt="">
   <h1>MAHA DIAMOND</h1>
   <div class="sub">Luxury Jewelry · مجوهرات فاخرة</div>
   <div class="meta">رقم الفاتورة: <b>${esc(r.InvoiceID)}</b><br>
@@ -360,7 +365,7 @@ function printReceipt(r) {
   ${r.notes ? `<div class="meta">ملاحظات: ${esc(r.notes)}</div>` : ''}
   <div class="foot">شكراً لاختياركم Maha Diamond ✦</div>
 </div>
-<script>window.onload=function(){setTimeout(function(){window.print()},400)};</script>
+<script>window.onload=function(){setTimeout(function(){window.print()},500)};<\/script>
 </body></html>`;
   const w = window.open('', '_blank');
   if (!w) return toast('فعّل النوافذ المنبثقة للطباعة · Allow pop-ups', false);
@@ -373,7 +378,6 @@ function printReceipt(r) {
 function openUserModal(u) {
   const f = $('#userForm');
   f.reset();
-  f.dataset.edit = u ? u.username : '';
   f.username.value = u?.username || '';
   f.username.readOnly = !!u;
   f.fullName.value = u?.fullName || '';
@@ -392,7 +396,7 @@ async function deleteUser(username) {
   await run(async () => {
     await api('deleteUser', { username });
     toast('تم الحذف · Deleted');
-    await sync(true);
+    await sync();
   });
 }
 
@@ -426,12 +430,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('#itemForm [name=Karat]').innerHTML = KARATS.map(k => `<option>${k}</option>`).join('');
   $('#payMethod').innerHTML = PAYMENTS.map(p => `<option>${p}</option>`).join('');
 
-  // Navigation & global buttons
+  // Navigation
   $$('.nav-btn').forEach(b => b.addEventListener('click', () => showPage(b.dataset.page)));
-  $$('[data-sync]').forEach(b => b.addEventListener('click', () => sync()));
   $$('[data-mirror]').forEach(b => b.addEventListener('click', () => { S.mirror = b.dataset.mirror; renderMirror(); }));
   $$('[data-close]').forEach(b => b.addEventListener('click', () => $('#' + b.dataset.close).classList.add('hidden')));
   $('#menuBtn').addEventListener('click', () => $('.app').classList.toggle('menu-open'));
+  $('#navOverlay').addEventListener('click', () => $('.app').classList.remove('menu-open'));
   $('#logoutBtn').addEventListener('click', logout);
   $('#loginForm').addEventListener('submit', handleLogin);
 
@@ -462,7 +466,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       await api('saveItem', { item });
       toast('تم الحفظ · Saved');
       $('#itemModal').classList.add('hidden');
-      await sync(true);
+      await sync();
     });
   });
 
@@ -494,10 +498,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       paymentMethod: $('#payMethod').value,
       notes: $('#custNotes').value.trim()
     };
-    const receiptBase = {
-      ...payload,
-      items: S.cart.map(l => ({ ItemName: l.ItemName, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, lineTotal: lineTotal(l) }))
-    };
+    const receiptItems = S.cart.map(l => ({ ItemName: l.ItemName, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, lineTotal: lineTotal(l) }));
     const btn = $('#checkoutBtn');
     btn.disabled = true;
     await run(async () => {
@@ -505,9 +506,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         ? await api('updateSale', { invoice: { invoiceId: S.editId, ...payload } })
         : await api('createSale', { invoice: payload });
       toast(`تم · Done: ${res.InvoiceID}`);
-      printReceipt({ ...receiptBase, InvoiceID: res.InvoiceID, total: res.TotalAmount, salesperson: S.user.fullName, date: new Date() });
+      printReceipt({
+        ...payload, items: receiptItems, InvoiceID: res.InvoiceID, total: res.TotalAmount,
+        salesperson: S.user.fullName, date: new Date()
+      });
       resetPOS();
-      await sync(true);
+      await sync();
     });
     btn.disabled = false;
   });
@@ -541,14 +545,19 @@ document.addEventListener('DOMContentLoaded', async () => {
       await api('saveUser', { user });
       toast('تم حفظ المستخدم · User saved');
       $('#userModal').classList.add('hidden');
-      await sync(true);
+      await sync();
     });
   });
 
-  // 3D tilt on hover
+  // Auto-sync when the user returns to the tab/app
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && S.user) sync();
+  });
+
+  // 3D tilt on dashboard/POS cards only (login card stays fixed)
   document.addEventListener('mousemove', e => {
     const el = e.target.closest('.tilt');
-    if (!el) return;
+    if (!el || window.matchMedia('(hover: none)').matches) return;
     const r = el.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width - 0.5;
     const y = (e.clientY - r.top) / r.height - 0.5;
