@@ -64,6 +64,7 @@ async function sync(silent = true) {
     renderAll();
   } catch (err) {
     dot.className = 'sync-dot err';
+    dot.title = err.message;
     if (/Invalid username/.test(err.message)) return logout();
     if (!silent) toast(err.message, false);
   } finally {
