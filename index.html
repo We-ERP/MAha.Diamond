@@ -7,7 +7,7 @@
   <title>Maha Diamond | مها دايموند</title>
   <link rel="icon" href="data:,">
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 
@@ -141,10 +141,26 @@
       </div>
     </section>
 
+    <!-- ITEM HISTORY (سجل الصنف) -->
+    <section class="page hidden" id="page-itemhist">
+      <div class="card">
+        <div class="toolbar">
+          <div class="tb-right">
+            <button id="ihBack" class="btn ghost sm"><i data-ico="back"></i><span>رجوع</span></button>
+            <h3 id="ihTitle">سجل الصنف</h3>
+          </div>
+          <button class="btn ghost sm" data-export="itemhist"><i data-ico="export"></i><span>Excel</span></button>
+        </div>
+        <div id="ihSummary" class="kpis four"></div>
+        <div id="ihTable" class="tbl"></div>
+      </div>
+    </section>
+
     <!-- PURCHASES (التوريد) -->
     <section class="page hidden" id="page-purchases">
       <div class="card">
-        <div class="toolbar"><h3>تسجيل توريد</h3></div>
+        <div class="toolbar"><h3 id="purFormTitle">تسجيل توريد</h3></div>
+        <div id="purEditBanner" class="banner hidden"></div>
         <div class="form-grid">
           <label>المورد · Supplier<input id="purSupplier" list="supList" placeholder="اسم المورد"></label>
           <label>المدفوع الآن · Paid now<input id="purPaid" type="number" min="0" step="0.01" placeholder="0"></label>
@@ -156,6 +172,7 @@
           <div class="total-pill">الإجمالي <b id="purTotal">0</b></div>
         </div>
         <button id="purSave" class="btn block" type="button">حفظ التوريد</button>
+        <button id="purCancelEdit" class="btn ghost block hidden" type="button">إلغاء التعديل</button>
       </div>
       <div class="card">
         <div class="toolbar">
@@ -172,30 +189,41 @@
     <!-- SUPPLIERS (الموردين) -->
     <section class="page hidden" id="page-suppliers">
       <div class="card">
-        <div class="toolbar"><h3>إضافة مورد</h3></div>
-        <div class="form-grid">
-          <label>اسم المورد · Name<input id="supName"></label>
-          <label>الهاتف · Phone<input id="supPhone"></label>
-          <label class="span2">ملاحظات · Notes<input id="supNotes"></label>
-        </div>
-        <button id="supSave" class="btn block" type="button">حفظ المورد</button>
-      </div>
-      <div class="card">
         <div class="toolbar">
-          <h3>الموردين والمستحقات</h3>
+          <h3>الموردين</h3>
           <div class="tb-right">
             <input id="supSearch" class="search" placeholder="بحث… · Search">
+            <button id="supNew" class="btn sm"><i data-ico="plus"></i><span>مورد جديد</span></button>
             <button class="btn ghost sm" data-export="suppliers"><i data-ico="export"></i><span>Excel</span></button>
           </div>
         </div>
-        <div id="supTable" class="tbl"></div>
+        <div id="supCards" class="cards-list"></div>
       </div>
-      <div class="card hidden" id="supDetailCard">
+
+      <div class="card">
         <div class="toolbar">
-          <h3 id="supDetailTitle">تفاصيل المورد</h3>
+          <h3>كشف حساب مورد</h3>
           <button class="btn ghost sm" data-export="supplier"><i data-ico="export"></i><span>Excel</span></button>
         </div>
-        <div id="supDetail" class="tbl"></div>
+        <label>اختر المورد · Supplier<select id="stSupplier"></select></label>
+        <div id="stSummary" class="stmt-summary"></div>
+        <div class="entry-box">
+          <h4 id="stEntryTitle">إضافة حركة</h4>
+          <div class="form-grid">
+            <label>النوع · Type<select id="stType">
+              <option value="pay">سداد دفعة له</option>
+              <option value="credit">مستحق له (دين عليا)</option>
+              <option value="receivable">مستحق لي عنده</option>
+            </select></label>
+            <label>المبلغ · Amount<input id="stAmount" type="number" min="0" step="0.01" placeholder="0"></label>
+            <label class="span2">ملاحظات · Notes<input id="stNotes"></label>
+          </div>
+          <div class="tb-right">
+            <button id="stSave" class="btn sm">حفظ الحركة</button>
+            <button id="stCancel" class="btn ghost sm hidden">إلغاء التعديل</button>
+          </div>
+        </div>
+        <div id="stList" class="cards-list"></div>
       </div>
     </section>
 
@@ -239,7 +267,7 @@
       </div>
     </section>
 
-    <!-- STATEMENT (كشف الحساب) -->
+    <!-- STATEMENT (كشف الحساب العام) -->
     <section class="page hidden" id="page-ledger">
       <div class="kpis three">
         <div class="card kpi"><span>إجمالي الوارد</span><b id="ledIn" class="in">—</b></div>
@@ -308,6 +336,23 @@
   </form>
 </div>
 
+<!-- SUPPLIER MODAL -->
+<div id="supModal" class="modal hidden">
+  <form id="supForm" class="modal-box">
+    <h3 id="supModalTitle"></h3>
+    <input type="hidden" id="supId">
+    <div class="grid2">
+      <label class="span2">اسم المورد · Name<input name="sName" required></label>
+      <label>الهاتف · Phone<input name="sPhone"></label>
+      <label>ملاحظات · Notes<input name="sNotes"></label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" type="submit">حفظ</button>
+      <button type="button" class="btn ghost" data-close="supModal">إلغاء</button>
+    </div>
+  </form>
+</div>
+
 <!-- USER MODAL -->
 <div id="userModal" class="modal hidden">
   <form id="userForm" class="modal-box">
@@ -344,8 +389,8 @@
 <div id="toasts" class="toasts"></div>
 
 <script src="config.js"></script>
-<script src="logo.js?v=5"></script>
+<script src="logo.js?v=6"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="app.js?v=5" defer></script>
+<script src="app.js?v=6" defer></script>
 </body>
 </html>

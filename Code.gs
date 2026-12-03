@@ -1,4 +1,4 @@
-/*** Maha Diamond — Backend (Google Apps Script) v5 ***/
+/*** Maha Diamond — Backend (Google Apps Script) v6 ***/
 const SCHEMA = {
   Users: ['Username', 'Password', 'FullName', 'Role', 'Permissions'],
   Inventory: ['ItemID', 'Category', 'ItemName', 'Karat/Purity', 'Weight_g', 'Quantity', 'UnitPrice', 'LastUpdated'],
@@ -6,7 +6,8 @@ const SCHEMA = {
   Suppliers: ['SupplierID', 'Name', 'Phone', 'Notes', 'CreatedAt'],
   Purchases: ['PurchaseID', 'DateTime', 'SupplierName', 'ItemsBought', 'TotalCost', 'PaidAmount', 'Notes', 'RecordedBy'],
   Expenses: ['ExpenseID', 'DateTime', 'Category', 'Description', 'Amount', 'SupplierName', 'RecordedBy'],
-  Returns: ['ReturnID', 'DateTime', 'InvoiceID', 'CustomerName', 'ItemsReturned', 'RefundAmount', 'Reason', 'Status', 'RequestedBy', 'ReviewedBy', 'ReviewedAt']
+  Returns: ['ReturnID', 'DateTime', 'InvoiceID', 'CustomerName', 'ItemsReturned', 'RefundAmount', 'Reason', 'Status', 'RequestedBy', 'ReviewedBy', 'ReviewedAt'],
+  SupplierEntries: ['EntryID', 'DateTime', 'SupplierName', 'Type', 'Amount', 'Notes', 'RecordedBy']
 };
 const ALL_PERMS = [
   'can_sell', 'can_edit_stock', 'can_view_financials', 'can_edit_invoices', 'can_delete_invoices', 'can_manage_users',
@@ -14,7 +15,7 @@ const ALL_PERMS = [
 ];
 const LOW_STOCK_LIMIT = 2;
 
-/* ---------- Setup (شغّلها مرة واحدة من المحرر — آمنة للتكرار) ---------- */
+/* ---------- Setup (شغّلها بعد كل تحديث — آمنة للتكرار) ---------- */
 function setup() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   Object.keys(SCHEMA).forEach(name => {
@@ -66,10 +67,21 @@ const ACTIONS = {
   deleteSale: (u, r) => { need_(u, 'can_delete_invoices'); return deleteSale_(r.invoiceId); },
   saveUser: (u, r) => { need_(u, 'can_manage_users'); return saveUser_(r.user); },
   deleteUser: (u, r) => { need_(u, 'can_manage_users'); return deleteUser_(u, r.username); },
+
   saveSupplier: (u, r) => { need_(u, 'can_record_purchases'); return saveSupplier_(r.supplier); },
+  deleteSupplier: (u, r) => { need_(u, 'can_record_purchases'); return deleteSupplier_(r.supplierId); },
   createPurchase: (u, r) => { need_(u, 'can_record_purchases'); return createPurchase_(u, r.purchase); },
+  updatePurchase: (u, r) => { need_(u, 'can_record_purchases'); return updatePurchase_(u, r.purchaseId, r.purchase); },
+  deletePurchase: (u, r) => { need_(u, 'can_record_purchases'); return deletePurchase_(r.purchaseId); },
+  createSupplierPayment: (u, r) => { need_(u, 'can_record_purchases'); return createSupplierPayment_(u, r.payment); },
+  createSupplierEntry: (u, r) => { need_(u, 'can_record_purchases'); return createSupplierEntry_(u, r.entry); },
+  updateSupplierEntry: (u, r) => { need_(u, 'can_record_purchases'); return updateSupplierEntry_(u, r.entryId, r.entry); },
+  deleteSupplierEntry: (u, r) => { need_(u, 'can_record_purchases'); return deleteSupplierEntry_(r.entryId); },
+
   createExpense: (u, r) => { need_(u, 'can_record_expenses'); return createExpense_(u, r.expense); },
-  deleteExpense: (u, r) => { need_(u, 'can_record_expenses'); return deleteExpense_(r.expenseId); },
+  updateExpense: (u, r) => updateExpense_(u, r.expenseId, r.expense),
+  deleteExpense: (u, r) => deleteExpense_(u, r.expenseId),
+
   createReturn: (u, r) => { need_(u, 'can_request_returns'); return createReturn_(u, r.request); },
   reviewReturn: (u, r) => { need_(u, 'can_approve_returns'); return reviewReturn_(u, r.returnId, r.decision); }
 };
@@ -145,6 +157,10 @@ function getData_(u) {
     Description: String(r.Description || ''), Amount: Number(r.Amount) || 0,
     SupplierName: String(r.SupplierName || ''), RecordedBy: String(r.RecordedBy || '')
   }));
+  let supplierEntries = table_('SupplierEntries').rows.map(r => ({
+    EntryID: String(r.EntryID), DateTime: r.DateTime, SupplierName: String(r.SupplierName),
+    Type: String(r.Type), Amount: Number(r.Amount) || 0, Notes: String(r.Notes || ''), RecordedBy: String(r.RecordedBy || '')
+  }));
   let returns = table_('Returns').rows.map(r => ({
     ReturnID: String(r.ReturnID), DateTime: r.DateTime, InvoiceID: String(r.InvoiceID),
     CustomerName: String(r.CustomerName || ''), ItemsReturned: parseItems_(r.ItemsReturned),
@@ -154,10 +170,14 @@ function getData_(u) {
   if (!fin) {
     purchases = purchases.map(p => ({ ...p, TotalCost: null, PaidAmount: null, ItemsBought: p.ItemsBought.map(l => ({ ...l, unitCost: null, lineTotal: null })) }));
     expenses = expenses.map(e => ({ ...e, Amount: null }));
-    returns = returns.map(r => ({ ...r, RefundAmount: null }));
+    supplierEntries = supplierEntries.map(e => ({ ...e, Amount: null }));
+    returns = returns.map(r => ({
+      ...r, RefundAmount: null,
+      ItemsReturned: r.ItemsReturned.map(l => ({ ItemID: l.ItemID, ItemName: l.ItemName, qty: l.qty }))
+    }));
   }
 
-  const out = { user: pub_(u), inventory, sales, suppliers, purchases, expenses, returns, lowStockLimit: LOW_STOCK_LIMIT };
+  const out = { user: pub_(u), inventory, sales, suppliers, purchases, expenses, supplierEntries, returns, lowStockLimit: LOW_STOCK_LIMIT };
   if (can_(u, 'can_manage_users')) {
     out.users = table_('Users').rows.map(r => ({
       username: String(r.Username), fullName: String(r.FullName), role: r.Role, permissions: String(r.Permissions || '')
@@ -293,36 +313,53 @@ function deleteSale_(invoiceId) {
   return { deleted: invoiceId };
 }
 
-/* ---------- Suppliers & Purchases (التوريد) ---------- */
+/* ---------- Suppliers ---------- */
+function findSupplierByName_(name) {
+  const k = String(name || '').trim().toLowerCase();
+  return table_('Suppliers').rows.find(r => String(r.Name).trim().toLowerCase() === k);
+}
+
 function ensureSupplier_(name) {
   const clean = String(name || '').trim();
   if (!clean) return '';
-  const t = table_('Suppliers');
-  const found = t.rows.find(r => String(r.Name).trim().toLowerCase() === clean.toLowerCase());
-  if (!found) {
-    t.sheet.appendRow(toArr_(t.headers, { SupplierID: uid_('SUP'), Name: clean, Phone: '', Notes: '', CreatedAt: new Date() }));
+  if (!findSupplierByName_(clean)) {
+    table_('Suppliers').sheet.appendRow(toArr_(table_('Suppliers').headers, {
+      SupplierID: uid_('SUP'), Name: clean, Phone: '', Notes: '', CreatedAt: new Date()
+    }));
   }
   return clean;
 }
 
 function saveSupplier_(s) {
+  const t = table_('Suppliers');
+  const existing = s.supplierId ? t.rows.find(r => r.SupplierID === s.supplierId) : null;
+  if (s.supplierId && !existing) throw new Error('Supplier not found');
+  if (existing) {
+    writeRow_(t, existing._row, { ...existing, Phone: String(s.phone || ''), Notes: String(s.notes || '') });
+    return { name: String(existing.Name) };
+  }
   const name = String(s.name || '').trim();
   if (!name) throw new Error('Supplier name is required');
-  const t = table_('Suppliers');
-  const existing = t.rows.find(r => String(r.Name).trim().toLowerCase() === name.toLowerCase());
-  const obj = {
-    SupplierID: existing ? existing.SupplierID : uid_('SUP'),
-    Name: name,
-    Phone: String(s.phone || ''),
-    Notes: String(s.notes || ''),
-    CreatedAt: existing ? existing.CreatedAt : new Date()
-  };
-  if (existing) writeRow_(t, existing._row, obj);
-  else t.sheet.appendRow(toArr_(t.headers, obj));
+  if (findSupplierByName_(name)) throw new Error('Supplier already exists');
+  t.sheet.appendRow(toArr_(t.headers, {
+    SupplierID: uid_('SUP'), Name: name, Phone: String(s.phone || ''), Notes: String(s.notes || ''), CreatedAt: new Date()
+  }));
   return { name };
 }
 
-/* Purchase lines take the cost from the request; the item must exist in Inventory. */
+function deleteSupplier_(id) {
+  const t = table_('Suppliers');
+  const row = t.rows.find(r => r.SupplierID === id);
+  if (!row) throw new Error('Supplier not found');
+  const k = String(row.Name).trim().toLowerCase();
+  const used = ['Purchases', 'Expenses', 'SupplierEntries'].some(sheet =>
+    table_(sheet).rows.some(r => String(r.SupplierName || '').trim().toLowerCase() === k));
+  if (used) throw new Error('لا يمكن حذف مورد عليه حركات · Supplier has records (statement is kept)');
+  t.sheet.deleteRow(row._row);
+  return { deleted: id };
+}
+
+/* ---------- Purchases (التوريد) ---------- */
 function buildPurchaseLines_(items, t) {
   if (!Array.isArray(items) || !items.length) throw new Error('No items in this supply');
   return items.map(it => {
@@ -346,43 +383,117 @@ function createPurchase_(u, p) {
   const id = uid_('PUR');
   const t = table_('Purchases');
   t.sheet.appendRow(toArr_(t.headers, {
-    PurchaseID: id,
-    DateTime: new Date(),
-    SupplierName: supplier,
-    ItemsBought: JSON.stringify(lines),
-    TotalCost: total,
-    PaidAmount: paid,
-    Notes: String(p.notes || ''),
-    RecordedBy: u.FullName
+    PurchaseID: id, DateTime: new Date(), SupplierName: supplier, ItemsBought: JSON.stringify(lines),
+    TotalCost: total, PaidAmount: paid, Notes: String(p.notes || ''), RecordedBy: u.FullName
   }));
   return { PurchaseID: id, TotalCost: total, PaidAmount: paid };
 }
 
+function updatePurchase_(u, id, p) {
+  const t = table_('Purchases');
+  const row = t.rows.find(r => r.PurchaseID === id);
+  if (!row) throw new Error('Purchase not found');
+  const inventory = table_('Inventory');
+  const oldLines = parseItems_(row.ItemsBought);
+  const newLines = buildPurchaseLines_(p.items, inventory);
+  // Undo the old quantities (deduct), then apply the new ones (add) — atomic per validation
+  applyStock_(inventory, mergeDelta_(deltaMap_(oldLines, 1), deltaMap_(newLines, -1)));
+  const total = round2_(sumLines_(newLines));
+  const paid = round2_(Math.min(Math.max(0, Number(p.paidAmount) || 0), total));
+  writeRow_(t, row._row, {
+    ...row, ItemsBought: JSON.stringify(newLines), TotalCost: total, PaidAmount: paid, Notes: String(p.notes || '')
+  });
+  return { PurchaseID: id, TotalCost: total, PaidAmount: paid };
+}
+
+function deletePurchase_(id) {
+  const t = table_('Purchases');
+  const row = t.rows.find(r => r.PurchaseID === id);
+  if (!row) throw new Error('Purchase not found');
+  applyStock_(table_('Inventory'), deltaMap_(parseItems_(row.ItemsBought), 1));
+  t.sheet.deleteRow(row._row);
+  return { deleted: id };
+}
+
+/* ---------- Supplier statement entries ---------- */
+function createSupplierPayment_(u, p) {
+  if (!findSupplierByName_(p.supplierName)) throw new Error('Supplier not found');
+  return createExpense_(u, {
+    category: 'SupplierPayment', amount: p.amount, supplierName: p.supplierName,
+    description: String(p.notes || 'سداد للمورد')
+  });
+}
+
+function createSupplierEntry_(u, e) {
+  const supplier = String(e.supplierName || '').trim();
+  if (!findSupplierByName_(supplier)) throw new Error('Supplier not found');
+  const amount = round2_(e.amount);
+  if (amount <= 0) throw new Error('Amount must be greater than zero');
+  const type = e.type === 'receivable' ? 'Receivable' : 'Credit';
+  const id = uid_('ENT');
+  const t = table_('SupplierEntries');
+  t.sheet.appendRow(toArr_(t.headers, {
+    EntryID: id, DateTime: new Date(), SupplierName: supplier, Type: type,
+    Amount: amount, Notes: String(e.notes || ''), RecordedBy: u.FullName
+  }));
+  return { EntryID: id };
+}
+
+function updateSupplierEntry_(u, id, e) {
+  const t = table_('SupplierEntries');
+  const row = t.rows.find(r => r.EntryID === id);
+  if (!row) throw new Error('Entry not found');
+  const amount = round2_(e.amount);
+  if (amount <= 0) throw new Error('Amount must be greater than zero');
+  const type = e.type === 'Receivable' ? 'Receivable' : 'Credit';
+  writeRow_(t, row._row, { ...row, Type: type, Amount: amount, Notes: String(e.notes || '') });
+  return { EntryID: id };
+}
+
+function deleteSupplierEntry_(id) {
+  const t = table_('SupplierEntries');
+  const row = t.rows.find(r => r.EntryID === id);
+  if (!row) throw new Error('Entry not found');
+  t.sheet.deleteRow(row._row);
+  return { deleted: id };
+}
+
 /* ---------- Expenses (المصاريف) ---------- */
+const expenseAccess_ = (u, category) =>
+  need_(u, category === 'SupplierPayment' ? 'can_record_purchases' : 'can_record_expenses');
+
 function createExpense_(u, e) {
   const category = String(e.category || '').trim();
   const amount = round2_(e.amount);
   if (!category) throw new Error('Category is required');
   if (amount <= 0) throw new Error('Amount must be greater than zero');
+  expenseAccess_(u, category);
   const supplier = e.supplierName ? ensureSupplier_(e.supplierName) : '';
   const id = uid_('EXP');
   const t = table_('Expenses');
   t.sheet.appendRow(toArr_(t.headers, {
-    ExpenseID: id,
-    DateTime: new Date(),
-    Category: category,
-    Description: String(e.description || ''),
-    Amount: amount,
-    SupplierName: supplier,
-    RecordedBy: u.FullName
+    ExpenseID: id, DateTime: new Date(), Category: category, Description: String(e.description || ''),
+    Amount: amount, SupplierName: supplier, RecordedBy: u.FullName
   }));
   return { ExpenseID: id };
 }
 
-function deleteExpense_(id) {
+function updateExpense_(u, id, e) {
+  const t = table_('Expenses');
+  const row = t.rows.find(r => r.ExpenseID === id);
+  if (!row) throw new Error('Expense not found');
+  expenseAccess_(u, row.Category);
+  const amount = round2_(e.amount);
+  if (amount <= 0) throw new Error('Amount must be greater than zero');
+  writeRow_(t, row._row, { ...row, Amount: amount, Description: String(e.description || row.Description || '') });
+  return { ExpenseID: id };
+}
+
+function deleteExpense_(u, id) {
   const t = table_('Expenses');
   const r = t.rows.find(x => x.ExpenseID === id);
   if (!r) throw new Error('Expense not found');
+  expenseAccess_(u, r.Category);
   t.sheet.deleteRow(r._row);
   return { deleted: id };
 }
@@ -393,7 +504,6 @@ function createReturn_(u, req) {
   if (!sale) throw new Error('Invoice not found');
   const soldLines = parseItems_(sale.ItemsSold);
 
-  // Quantities already returned (pending or approved) for this invoice
   const returned = {};
   table_('Returns').rows.forEach(r => {
     if (r.InvoiceID !== sale.InvoiceID || r.Status === 'Rejected') return;
@@ -418,17 +528,9 @@ function createReturn_(u, req) {
   const id = uid_('RET');
   const t = table_('Returns');
   t.sheet.appendRow(toArr_(t.headers, {
-    ReturnID: id,
-    DateTime: new Date(),
-    InvoiceID: sale.InvoiceID,
-    CustomerName: sale.CustomerName,
-    ItemsReturned: JSON.stringify(items),
-    RefundAmount: refund,
-    Reason: String(req.reason || ''),
-    Status: 'Pending',
-    RequestedBy: u.FullName,
-    ReviewedBy: '',
-    ReviewedAt: ''
+    ReturnID: id, DateTime: new Date(), InvoiceID: sale.InvoiceID, CustomerName: sale.CustomerName,
+    ItemsReturned: JSON.stringify(items), RefundAmount: refund, Reason: String(req.reason || ''),
+    Status: 'Pending', RequestedBy: u.FullName, ReviewedBy: '', ReviewedAt: ''
   }));
   return { ReturnID: id, RefundAmount: refund };
 }
@@ -440,7 +542,6 @@ function reviewReturn_(u, returnId, decision) {
   if (!row) throw new Error('Return not found');
   if (row.Status !== 'Pending') throw new Error('This return was already reviewed');
   if (decision === 'Approve') {
-    // Put the returned units back into stock
     applyStock_(table_('Inventory'), deltaMap_(parseItems_(row.ItemsReturned), -1));
   }
   const status = decision === 'Approve' ? 'Approved' : 'Rejected';

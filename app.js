@@ -1,4 +1,4 @@
-/* Maha Diamond — front-end logic v5 (live auto-sync, desktop + mobile, Excel export) */
+/* Maha Diamond — front-end logic v6 */
 const CFG = window.MAHA_CONFIG;
 const SESSION_KEY = 'maha_session';
 const $ = (s, r = document) => r.querySelector(s);
@@ -20,7 +20,7 @@ const PERMS = [
   ['can_edit_invoices', 'تعديل الفواتير'],
   ['can_delete_invoices', 'حذف الفواتير'],
   ['can_manage_users', 'إدارة المستخدمين'],
-  ['can_record_purchases', 'تسجيل التوريد والموردين'],
+  ['can_record_purchases', 'التوريد والموردين'],
   ['can_record_expenses', 'تسجيل المصاريف'],
   ['can_request_returns', 'طلب مرتجع'],
   ['can_approve_returns', 'الموافقة على المرتجعات']
@@ -39,26 +39,42 @@ const ICONS = {
   admin: '<path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/>',
   more: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   logout: '<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/>',
-  export: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>'
+  export: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
+  back: '<path d="M15 18l-6-6 6-6"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  history: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'
 };
 
 const S = {
   user: null, data: null, cart: [], editId: null, origQty: {},
   mirror: 'inventory', cat: 'all', timer: null, syncing: false,
-  purLines: [{ ItemID: '', qty: 1, unitCost: 0 }], supplierSel: '', retFilter: 'all', returnInvoice: null
+  purLines: [{ ItemID: '', qty: 1, unitCost: 0 }], purEdit: null,
+  stSupplier: '', stEdit: null,
+  retFilter: 'all', returnInvoice: null,
+  itemHist: null, prevPage: 'inventory'
 };
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = v => Number(v) || 0;
+const tDate = d => new Date(d).getTime() || 0;
+const byDateDesc = (arr, f = 'DateTime') => arr.slice().sort((a, b) => tDate(b[f]) - tDate(a[f]));
 const money = v => (v === null || v === undefined) ? '—' : `${num(v).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${CFG.CURRENCY}`;
 const can = p => !!S.user && (S.user.role === 'Admin' || S.user.permissions.includes(p));
 const canAny = list => list.split(',').some(p => can(p));
 const fmtDate = d => new Date(d).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' });
 const fmtDay = d => new Date(d).toLocaleDateString('ar-EG', { dateStyle: 'medium' });
 const emptyRow = n => `<tr><td colspan="${n}" class="empty">لا توجد بيانات · No data</td></tr>`;
+const emptyBox = t => `<p class="muted">${t}</p>`;
 const lineTotal = l => Math.max(0, l.qty * l.unitPrice - Math.min(l.discount, l.qty * l.unitPrice));
 const ico = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 const catLabel = k => EXP_CATS[k] || k;
+const balPill = b => b > 0.005
+  ? `<span class="bal-pill owe">عليا · ${money(b)}</span>`
+  : b < -0.005 ? `<span class="bal-pill owed">ليا · ${money(-b)}</span>`
+  : '<span class="bal-pill zero">متسوي</span>';
 
 function toast(msg, ok = true) {
   const el = document.createElement('div');
@@ -127,7 +143,6 @@ function showPage(p) {
   $$('[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === p));
   $('.app').classList.remove('menu-open');
   if (p === 'purchases') renderPurLines();
-  if (p === 'suppliers') renderSupplierDetail();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -146,12 +161,14 @@ function renderAll() {
   renderPOS();
   renderInvoices();
   renderPurchases();
-  renderSuppliers();
+  renderSupplierCards();
+  renderStatement();
   renderExpenses();
   renderReturns();
   renderLedger();
+  renderItemHistory();
   renderAdmin();
-  renderSupplierDetail();
+  $('#supList').innerHTML = S.data.suppliers.map(s => `<option value="${esc(s.Name)}"></option>`).join('');
 }
 
 function renderKPIs() {
@@ -173,7 +190,7 @@ function renderMirror() {
   const match = o => JSON.stringify(o).toLowerCase().includes(q);
   $$('[data-mirror]').forEach(b => b.classList.toggle('active', b.dataset.mirror === S.mirror));
   if (S.mirror === 'inventory') {
-    const rows = S.data.inventory.filter(match);
+    const rows = byDateDesc(S.data.inventory, 'LastUpdated').filter(match);
     $('#mirrorTable').innerHTML = `<table>
       <thead><tr><th>ID</th><th>التصنيف</th><th>الصنف</th><th>العيار</th><th>الكمية</th><th>السعر</th></tr></thead>
       <tbody>${rows.map(i => `<tr class="${i.Quantity <= S.data.lowStockLimit ? 'low' : ''}">
@@ -182,7 +199,7 @@ function renderMirror() {
         <td>${money(i.UnitPrice)}</td></tr>`).join('') || emptyRow(6)}</tbody></table>`;
   } else {
     const fin = can('can_view_financials');
-    const rows = S.data.sales.filter(match).slice().reverse();
+    const rows = byDateDesc(S.data.sales).filter(match);
     $('#mirrorTable').innerHTML = `<table>
       <thead><tr><th>الفاتورة</th><th>التاريخ</th><th>البائع</th><th>العميل</th><th>الإجمالي</th></tr></thead>
       <tbody>${rows.map(s => `<tr>
@@ -203,27 +220,31 @@ function renderCategories() {
 /* Latest unit cost per item, from the supply records (only for financial users) */
 function lastCostMap() {
   const map = {};
-  S.data.purchases.slice().sort((a, b) => new Date(a.DateTime) - new Date(b.DateTime))
+  S.data.purchases.slice().sort((a, b) => tDate(a.DateTime) - tDate(b.DateTime))
     .forEach(p => p.ItemsBought.forEach(l => { map[l.ItemID] = l.unitCost; }));
   return map;
 }
 
 function renderInventory() {
   const q = $('#invSearch').value.trim().toLowerCase();
-  const rows = S.data.inventory.filter(i => (S.cat === 'all' || i.Category === S.cat) && JSON.stringify(i).toLowerCase().includes(q));
+  const rows = byDateDesc(S.data.inventory, 'LastUpdated')
+    .filter(i => (S.cat === 'all' || i.Category === S.cat) && JSON.stringify(i).toLowerCase().includes(q));
   const edit = can('can_edit_stock'), fin = can('can_view_financials');
   const costs = fin ? lastCostMap() : {};
   $('#addItemBtn').classList.toggle('hidden', !edit);
   $('#invTable').innerHTML = `<table>
-    <thead><tr><th>ID</th><th>التصنيف</th><th>الصنف</th><th>العيار</th><th>الوزن</th><th>الكمية</th><th>السعر</th>${fin ? '<th>آخر تكلفة</th>' : ''}${edit ? '<th></th>' : ''}</tr></thead>
+    <thead><tr><th>ID</th><th>التصنيف</th><th>الصنف</th><th>العيار</th><th>الوزن</th><th>الكمية</th><th>السعر</th>${fin ? '<th>آخر تكلفة</th>' : ''}<th></th></tr></thead>
     <tbody>${rows.map(i => `<tr class="${i.Quantity <= S.data.lowStockLimit ? 'low' : ''}">
       <td>${esc(i.ItemID)}</td><td>${esc(CATS[i.Category] || i.Category)}</td><td><b>${esc(i.ItemName)}</b></td>
       <td>${esc(i['Karat/Purity'])}</td><td>${num(i.Weight_g)} g</td>
       <td><span class="qty ${i.Quantity <= S.data.lowStockLimit ? 'warn' : ''}">${i.Quantity}</span></td>
       <td>${money(i.UnitPrice)}</td>
       ${fin ? `<td>${costs[i.ItemID] !== undefined ? money(costs[i.ItemID]) : '—'}</td>` : ''}
-      ${edit ? `<td class="actions"><button class="btn ghost sm" data-edit="${esc(i.ItemID)}">تعديل</button>
-        <button class="btn danger sm" data-del="${esc(i.ItemID)}">حذف</button></td>` : ''}</tr>`).join('') || emptyRow(edit ? 9 : 8)}</tbody></table>`;
+      <td class="actions">
+        <button class="btn ghost sm" data-hist="${esc(i.ItemID)}">${ico('history')} السجل</button>
+        ${edit ? `<button class="btn ghost sm" data-edit="${esc(i.ItemID)}">${ico('edit')} تعديل</button>
+        <button class="btn danger sm" data-del="${esc(i.ItemID)}">${ico('trash')} حذف</button>` : ''}
+      </td></tr>`).join('') || emptyRow(fin ? 9 : 8)}</tbody></table>`;
 }
 
 function renderPOS() {
@@ -234,7 +255,7 @@ function renderPOS() {
       <b>${esc(i.ItemName)}</b>
       <small>${esc(i['Karat/Purity'])} · ${num(i.Weight_g)} g</small>
       <span class="ic-price">${money(i.UnitPrice)}</span>
-      <span class="ic-stock">متاح · ${i.Quantity}</span></button>`).join('') || '<p class="muted">لا توجد أصناف متاحة · No items available</p>';
+      <span class="ic-stock">متاح · ${i.Quantity}</span></button>`).join('') || emptyBox('لا توجد أصناف متاحة · No items available');
   renderCart();
 }
 
@@ -264,7 +285,7 @@ function returnedQty(invoiceId, itemId) {
 function renderInvoices() {
   const q = $('#invoiceSearch').value.trim().toLowerCase();
   const fin = can('can_view_financials'), edit = can('can_edit_invoices'), del = can('can_delete_invoices'), ret = can('can_request_returns');
-  const rows = S.data.sales.filter(s => JSON.stringify(s).toLowerCase().includes(q)).slice().reverse();
+  const rows = byDateDesc(S.data.sales).filter(s => JSON.stringify(s).toLowerCase().includes(q));
   $('#invoiceTable').innerHTML = `<table>
     <thead><tr><th>الفاتورة</th><th>التاريخ</th><th>البائع</th><th>العميل</th><th>الإجمالي</th><th>الدفع</th><th></th></tr></thead>
     <tbody>${rows.map(s => `<tr>
@@ -274,8 +295,8 @@ function renderInvoices() {
       <td class="actions">
         <button class="btn ghost sm" data-print="${esc(s.InvoiceID)}">طباعة</button>
         ${ret ? `<button class="btn ghost sm" data-return="${esc(s.InvoiceID)}">مرتجع</button>` : ''}
-        ${edit ? `<button class="btn sm" data-editinv="${esc(s.InvoiceID)}">تعديل</button>` : ''}
-        ${del ? `<button class="btn danger sm" data-delinv="${esc(s.InvoiceID)}">حذف</button>` : ''}
+        ${edit ? `<button class="btn ghost sm" data-editinv="${esc(s.InvoiceID)}">${ico('edit')} تعديل</button>` : ''}
+        ${del ? `<button class="btn danger sm" data-delinv="${esc(s.InvoiceID)}">${ico('trash')} حذف</button>` : ''}
       </td></tr>`).join('') || emptyRow(7)}</tbody></table>`;
 }
 
@@ -299,70 +320,261 @@ function updatePurTotal() {
 
 function renderPurchases() {
   const q = $('#purSearch').value.trim().toLowerCase();
-  const fin = can('can_view_financials');
-  const rows = S.data.purchases.filter(p => JSON.stringify(p).toLowerCase().includes(q)).slice().reverse();
+  const fin = can('can_view_financials'), edit = can('can_record_purchases');
+  const rows = byDateDesc(S.data.purchases).filter(p => JSON.stringify(p).toLowerCase().includes(q));
   $('#purTable').innerHTML = `<table>
-    <thead><tr><th>التاريخ</th><th>المورد</th><th>الأصناف</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th><th>بواسطة</th></tr></thead>
+    <thead><tr><th>التاريخ</th><th>المورد</th><th>الأصناف</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th><th>بواسطة</th><th></th></tr></thead>
     <tbody>${rows.map(p => `<tr>
       <td>${fmtDate(p.DateTime)}</td><td><b>${esc(p.SupplierName)}</b></td>
       <td>${p.ItemsBought.map(l => `<span class="tag">${esc(l.ItemName)} × ${num(l.qty)} @ ${fin ? money(l.unitCost) : '—'}</span>`).join('')}</td>
       <td>${fin ? money(p.TotalCost) : '—'}</td><td>${fin ? money(p.PaidAmount) : '—'}</td>
       <td>${fin ? `<span class="amt-out">${money(num(p.TotalCost) - num(p.PaidAmount))}</span>` : '—'}</td>
-      <td>${esc(p.RecordedBy)}</td></tr>`).join('') || emptyRow(7)}</tbody></table>`;
+      <td>${esc(p.RecordedBy)}</td>
+      <td class="actions">${edit ? `<button class="btn ghost sm" data-pedit="${esc(p.PurchaseID)}">${ico('edit')} تعديل</button>
+        <button class="btn danger sm" data-pdel="${esc(p.PurchaseID)}">${ico('trash')} حذف</button>` : ''}</td></tr>`).join('') || emptyRow(8)}</tbody></table>`;
 }
 
-/* ---------- Suppliers (الموردين) ---------- */
+function editPurchase(id) {
+  const p = S.data.purchases.find(x => x.PurchaseID === id);
+  if (!p) return;
+  S.purEdit = id;
+  S.purLines = p.ItemsBought.map(l => ({ ItemID: l.ItemID, qty: num(l.qty), unitCost: num(l.unitCost) }));
+  $('#purSupplier').value = p.SupplierName;
+  $('#purSupplier').readOnly = true;
+  $('#purPaid').value = num(p.PaidAmount);
+  $('#purNotes').value = p.Notes || '';
+  $('#purFormTitle').textContent = 'تعديل توريد';
+  $('#purEditBanner').textContent = `وضع التعديل · ${id} — تتحدث كميات المخزون تلقائياً`;
+  $('#purEditBanner').classList.remove('hidden');
+  $('#purCancelEdit').classList.remove('hidden');
+  $('#purSave').textContent = 'حفظ التعديل';
+  showPage('purchases');
+  renderPurLines();
+}
+
+function resetPurForm() {
+  S.purEdit = null;
+  S.purLines = [{ ItemID: '', qty: 1, unitCost: 0 }];
+  $('#purSupplier').value = '';
+  $('#purSupplier').readOnly = false;
+  $('#purPaid').value = '';
+  $('#purNotes').value = '';
+  $('#purFormTitle').textContent = 'تسجيل توريد';
+  $('#purEditBanner').classList.add('hidden');
+  $('#purCancelEdit').classList.add('hidden');
+  $('#purSave').textContent = 'حفظ التوريد';
+  renderPurLines();
+}
+
+/* ---------- Suppliers (الموردين) — cards list ---------- */
 function supplierStats(name) {
-  const k = String(name).toLowerCase();
-  const purch = S.data.purchases.filter(p => String(p.SupplierName).toLowerCase() === k);
-  const pays = S.data.expenses.filter(e => e.SupplierName && String(e.SupplierName).toLowerCase() === k);
-  const total = purch.reduce((a, p) => a + num(p.TotalCost), 0);
-  const paid = purch.reduce((a, p) => a + num(p.PaidAmount), 0);
-  const paidOut = pays.reduce((a, e) => a + num(e.Amount), 0);
-  return { purch, pays, total, paid: paid + paidOut, owed: total - paid - paidOut };
+  const k = String(name).trim().toLowerCase();
+  const eq = x => String(x || '').trim().toLowerCase() === k;
+  const purch = S.data.purchases.filter(p => eq(p.SupplierName));
+  const pays = S.data.expenses.filter(e => e.Category === 'SupplierPayment' && eq(e.SupplierName));
+  const entries = S.data.supplierEntries.filter(e => eq(e.SupplierName));
+  const credit = purch.reduce((a, p) => a + num(p.TotalCost), 0) + entries.filter(e => e.Type === 'Credit').reduce((a, e) => a + num(e.Amount), 0);
+  const debit = purch.reduce((a, p) => a + num(p.PaidAmount), 0)
+    + pays.reduce((a, e) => a + num(e.Amount), 0)
+    + entries.filter(e => e.Type === 'Receivable').reduce((a, e) => a + num(e.Amount), 0);
+  return { purch, pays, entries, credit, debit, balance: credit - debit };
 }
 
-function renderSuppliers() {
+function lastActivity(name) {
+  const k = String(name).trim().toLowerCase();
+  const eq = x => String(x || '').trim().toLowerCase() === k;
+  const dates = [
+    ...S.data.purchases.filter(p => eq(p.SupplierName)).map(p => p.DateTime),
+    ...S.data.expenses.filter(e => eq(e.SupplierName)).map(e => e.DateTime),
+    ...S.data.supplierEntries.filter(e => eq(e.SupplierName)).map(e => e.DateTime)
+  ].map(tDate);
+  return dates.length ? Math.max(...dates) : 0;
+}
+
+function renderSupplierCards() {
   const q = $('#supSearch').value.trim().toLowerCase();
-  const fin = can('can_view_financials');
-  const rows = S.data.suppliers.filter(s => JSON.stringify(s).toLowerCase().includes(q));
-  $('#supTable').innerHTML = `<table>
-    <thead><tr><th>المورد</th><th>الهاتف</th><th>عدد التوريدات</th><th>إجمالي التوريد</th><th>المدفوع</th><th>المستحق</th><th></th></tr></thead>
-    <tbody>${rows.map(s => {
-      const st = supplierStats(s.Name);
-      return `<tr>
-        <td><b>${esc(s.Name)}</b></td><td>${esc(s.Phone)}</td><td>${st.purch.length}</td>
-        <td>${fin ? money(st.total) : '—'}</td><td>${fin ? money(st.paid) : '—'}</td>
-        <td>${fin ? `<span class="${st.owed > 0 ? 'amt-out' : 'amt-in'}">${money(st.owed)}</span>` : '—'}</td>
-        <td class="actions"><button class="btn ghost sm" data-sup="${esc(s.Name)}">تفاصيل</button></td></tr>`;
-    }).join('') || emptyRow(7)}</tbody></table>`;
+  const fin = can('can_view_financials'), edit = can('can_record_purchases');
+  const list = S.data.suppliers
+    .filter(s => JSON.stringify(s).toLowerCase().includes(q))
+    .sort((a, b) => lastActivity(b.Name) - lastActivity(a.Name));
+  $('#supCards').innerHTML = list.map(s => {
+    const st = supplierStats(s.Name);
+    return `<div class="list-card">
+      <div class="lc-head">
+        <span class="lc-title">${esc(s.Name)}</span>
+        ${s.Phone ? `<span class="tag">${esc(s.Phone)}</span>` : ''}
+      </div>
+      <div class="lc-meta"><span>عدد التوريدات: ${st.purch.length}</span>${fin ? balPill(st.balance) : ''}</div>
+      ${s.Notes ? `<div class="lc-desc">${esc(s.Notes)}</div>` : ''}
+      <div class="lc-actions">
+        <button class="btn ghost sm" data-stsel="${esc(s.Name)}">${ico('eye')} كشف الحساب</button>
+        ${edit ? `<button class="btn ghost sm" data-supedit="${esc(s.SupplierID)}">${ico('edit')} تعديل</button>
+        <button class="btn danger sm" data-supdel="${esc(s.SupplierID)}">${ico('trash')} حذف</button>` : ''}
+      </div>
+    </div>`;
+  }).join('') || emptyBox('لا يوجد موردين بعد · No suppliers yet');
+  const sel = $('#stSupplier');
+  const names = S.data.suppliers.map(s => s.Name);
+  if (!names.includes(S.stSupplier)) S.stSupplier = names[0] || '';
+  sel.innerHTML = names.map(n => `<option ${n === S.stSupplier ? 'selected' : ''}>${esc(n)}</option>`).join('') || '<option value="">لا يوجد موردين</option>';
 }
 
-function renderSupplierDetail() {
-  const card = $('#supDetailCard');
-  if (!S.supplierSel || !S.data) { card.classList.add('hidden'); return; }
-  card.classList.remove('hidden');
+function openSupModal(s) {
+  const f = $('#supForm');
+  f.reset();
+  $('#supId').value = s?.SupplierID || '';
+  f.sName.value = s?.Name || '';
+  f.sName.readOnly = !!s;
+  f.sPhone.value = s?.Phone || '';
+  f.sNotes.value = s?.Notes || '';
+  $('#supModalTitle').textContent = s ? 'تعديل مورد' : 'مورد جديد';
+  $('#supModal').classList.remove('hidden');
+}
+
+/* Statement rows for one supplier (chronological). credit = له, debit = عليه */
+function buildStatement(name) {
+  const k = String(name).trim().toLowerCase();
+  const eq = x => String(x || '').trim().toLowerCase() === k;
+  const rows = [];
+  S.data.purchases.filter(p => eq(p.SupplierName)).forEach(p => rows.push({
+    id: p.PurchaseID, src: 'purchase', date: p.DateTime, label: 'توريد',
+    desc: p.ItemsBought.map(l => `${l.ItemName} × ${num(l.qty)}`).join('، '),
+    credit: num(p.TotalCost), debit: num(p.PaidAmount)
+  }));
+  S.data.expenses.filter(e => e.Category === 'SupplierPayment' && eq(e.SupplierName)).forEach(e => rows.push({
+    id: e.ExpenseID, src: 'pay', date: e.DateTime, label: 'سداد', desc: e.Description,
+    credit: 0, debit: num(e.Amount)
+  }));
+  S.data.supplierEntries.filter(e => eq(e.SupplierName)).forEach(e => rows.push({
+    id: e.EntryID, src: 'entry', type: e.Type, date: e.DateTime,
+    label: e.Type === 'Receivable' ? 'مستحق لي عنده' : 'دين مستحق له', desc: e.Notes,
+    credit: e.Type === 'Credit' ? num(e.Amount) : 0,
+    debit: e.Type === 'Receivable' ? num(e.Amount) : 0
+  }));
+  rows.sort((a, b) => tDate(a.date) - tDate(b.date));
+  let bal = 0;
+  rows.forEach(r => { bal += r.credit - r.debit; r.balance = bal; });
+  return rows;
+}
+
+function renderStatement() {
+  const fin = can('can_view_financials'), edit = can('can_record_purchases');
+  if (!S.stSupplier) {
+    $('#stSummary').innerHTML = '';
+    $('#stList').innerHTML = emptyBox('أضف مورد الأول من قايمة الموردين');
+    return;
+  }
+  const st = supplierStats(S.stSupplier);
+  $('#stSummary').innerHTML = fin ? `<div class="lc-amounts">
+      <div><span>له (مستحق له)</span><b>${money(st.credit)}</b></div>
+      <div><span>عليه (مدفوع / عليه لي)</span><b>${money(st.debit)}</b></div>
+      <div><span>الرصيد</span>${balPill(st.balance)}</div>
+    </div>` : '';
+  const rows = buildStatement(S.stSupplier).slice().reverse();
+  $('#stList').innerHTML = rows.map(r => {
+    const editable = r.src !== 'purchase' && edit;
+    return `<div class="list-card stmt-row src-${r.src}">
+      <div class="lc-head"><span class="tag">${esc(r.label)}</span><small class="muted">${fmtDate(r.date)}</small></div>
+      ${r.desc ? `<div class="lc-desc">${esc(r.desc)}</div>` : ''}
+      <div class="lc-amounts">
+        <div><span>له</span><b>${fin && r.credit ? money(r.credit) : '—'}</b></div>
+        <div><span>عليه</span><b>${fin && r.debit ? money(r.debit) : '—'}</b></div>
+        <div><span>الرصيد بعدها</span>${fin ? balPill(r.balance) : '—'}</div>
+      </div>
+      ${editable ? `<div class="lc-actions">
+          <button class="btn ghost sm" data-stedit="${esc(r.id)}" data-stsrc="${r.src}" data-sttype="${esc(r.type || '')}">${ico('edit')} تعديل</button>
+          <button class="btn danger sm" data-stdel="${esc(r.id)}" data-stsrc="${r.src}">${ico('trash')} حذف</button>
+        </div>` : (r.src === 'purchase' ? '<small class="muted">تعديل التوريد من صفحة التوريد</small>' : '')}
+    </div>`;
+  }).join('') || emptyBox('لا توجد حركات لهذا المورد بعد');
+}
+
+function resetStForm() {
+  S.stEdit = null;
+  $('#stType').disabled = false;
+  $('#stType').value = 'pay';
+  $('#stAmount').value = '';
+  $('#stNotes').value = '';
+  $('#stEntryTitle').textContent = 'إضافة حركة';
+  $('#stSave').textContent = 'حفظ الحركة';
+  $('#stCancel').classList.add('hidden');
+}
+
+function editStatementRow(id, src, type) {
+  const rows = buildStatement(S.stSupplier);
+  const r = rows.find(x => x.id === id);
+  if (!r) return;
+  S.stEdit = { id, src };
+  $('#stType').value = src === 'pay' ? 'pay' : (type === 'Receivable' ? 'receivable' : 'credit');
+  $('#stType').disabled = src === 'pay';
+  $('#stAmount').value = r.credit || r.debit || '';
+  $('#stNotes').value = r.desc || '';
+  $('#stEntryTitle').textContent = 'تعديل حركة';
+  $('#stSave').textContent = 'حفظ التعديل';
+  $('#stCancel').classList.remove('hidden');
+  $('#stAmount').focus();
+}
+
+/* ---------- Item history (سجل الصنف) ---------- */
+function itemHistRows(itemId) {
+  const it = S.data.inventory.find(i => i.ItemID === itemId);
+  if (!it) return null;
   const fin = can('can_view_financials');
-  const st = supplierStats(S.supplierSel);
-  $('#supDetailTitle').textContent = `تفاصيل المورد · ${S.supplierSel}`;
-  const lines = [];
-  st.purch.forEach(p => p.ItemsBought.forEach(l => lines.push({ date: p.DateTime, item: l.ItemName, qty: l.qty, unitCost: l.unitCost, total: l.lineTotal, id: p.PurchaseID })));
-  lines.sort((a, b) => new Date(b.date) - new Date(a.date));
-  $('#supDetail').innerHTML = `
-    <div class="form-grid" style="margin-bottom:14px">
-      <div class="total-pill">إجمالي التوريد <b>${fin ? money(st.total) : '—'}</b></div>
-      <div class="total-pill">المستحق <b>${fin ? money(st.owed) : '—'}</b></div>
-    </div>
-    <table><thead><tr><th>التاريخ</th><th>الصنف</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>رقم التوريد</th></tr></thead>
-    <tbody>${lines.map(l => `<tr>
-      <td>${fmtDate(l.date)}</td><td><b>${esc(l.item)}</b></td><td>${l.qty}</td>
-      <td>${fin ? money(l.unitCost) : '—'}</td><td>${fin ? money(l.total) : '—'}</td><td>${esc(l.id)}</td></tr>`).join('') || emptyRow(6)}</tbody></table>`;
+  const moves = [];
+  S.data.purchases.forEach(p => p.ItemsBought.forEach(l => {
+    if (l.ItemID === itemId) moves.push({ date: p.DateTime, kind: 'in', label: 'توريد', ref: p.PurchaseID, party: p.SupplierName, qty: num(l.qty), price: fin ? num(l.unitCost) : null });
+  }));
+  S.data.sales.forEach(s => s.ItemsSold.forEach(l => {
+    if (l.ItemID === itemId) moves.push({ date: s.DateTime, kind: 'out', label: 'بيع', ref: s.InvoiceID, party: s.CustomerName || 'عميل نقدي', qty: num(l.qty), price: num(l.unitPrice) });
+  }));
+  S.data.returns.filter(r => r.Status === 'Approved').forEach(r => r.ItemsReturned.forEach(l => {
+    if (l.ItemID === itemId) moves.push({
+      date: r.ReviewedAt || r.DateTime, kind: 'in', label: 'مرتجع', ref: r.InvoiceID, party: r.CustomerName,
+      qty: num(l.qty), price: fin && num(l.qty) ? num(l.refund) / num(l.qty) : null
+    });
+  }));
+  moves.sort((a, b) => tDate(a.date) - tDate(b.date));
+  const totIn = moves.filter(m => m.kind === 'in').reduce((a, m) => a + m.qty, 0);
+  const totOut = moves.filter(m => m.kind === 'out').reduce((a, m) => a + m.qty, 0);
+  const opening = it.Quantity - totIn + totOut;
+  let bal = opening;
+  moves.forEach(m => { bal += m.kind === 'in' ? m.qty : -m.qty; m.after = bal; });
+  return { item: it, moves, totIn, totOut, opening };
+}
+
+function renderItemHistory() {
+  if (!S.itemHist || !S.data) return;
+  const h = itemHistRows(S.itemHist);
+  if (!h) return;
+  const fin = can('can_view_financials');
+  $('#ihTitle').textContent = `سجل الصنف · ${h.item.ItemName}`;
+  $('#ihSummary').innerHTML = [
+    ['الرصيد الحالي', h.item.Quantity], ['إجمالي الوارد', h.totIn],
+    ['إجمالي الصادر', h.totOut], ['الرصيد الافتتاحي (محسوب)', h.opening]
+  ].map(([l, v]) => `<div class="card kpi"><span>${l}</span><b>${v}</b></div>`).join('');
+  $('#ihTable').innerHTML = `<table>
+    <thead><tr><th>التاريخ</th><th>النوع</th><th>المرجع</th><th>الطرف</th><th>وارد</th><th>صادر</th>${fin ? '<th>سعر الوحدة</th>' : ''}<th>الرصيد بعد الحركة</th></tr></thead>
+    <tbody>${h.moves.slice().reverse().map(m => `<tr>
+      <td>${fmtDate(m.date)}</td><td><span class="tag">${m.label}</span></td><td>${esc(m.ref)}</td><td>${esc(m.party)}</td>
+      <td>${m.kind === 'in' ? `<span class="amt-in">+${m.qty}</span>` : '—'}</td>
+      <td>${m.kind === 'out' ? `<span class="amt-out">−${m.qty}</span>` : '—'}</td>
+      ${fin ? `<td>${m.price === null ? '—' : money(m.price)}</td>` : ''}
+      <td><b>${m.after}</b></td></tr>`).join('') || emptyRow(fin ? 8 : 7)}</tbody></table>`;
+}
+
+function openItemHistory(itemId) {
+  S.itemHist = itemId;
+  const cur = $$('.page').find(p => !p.classList.contains('hidden'));
+  S.prevPage = cur ? cur.id.replace('page-', '') : 'inventory';
+  if (S.prevPage === 'itemhist') S.prevPage = 'inventory';
+  showPage('itemhist');
+  renderItemHistory();
 }
 
 /* ---------- Expenses (المصاريف) ---------- */
 function renderExpenses() {
   const fin = can('can_view_financials'), del = can('can_record_expenses');
-  const rows = S.data.expenses.slice().reverse();
+  const rows = byDateDesc(S.data.expenses);
   const total = S.data.expenses.reduce((a, e) => a + num(e.Amount), 0);
   $('#expTotal').textContent = fin ? money(total) : '—';
   $('#expTable').innerHTML = `<table>
@@ -372,14 +584,14 @@ function renderExpenses() {
       <td>${esc(e.Description)}</td><td>${esc(e.SupplierName)}</td>
       <td>${fin ? `<span class="amt-out">${money(e.Amount)}</span>` : '—'}</td>
       <td>${esc(e.RecordedBy)}</td>
-      <td class="actions">${del ? `<button class="btn danger sm" data-delexp="${esc(e.ExpenseID)}">حذف</button>` : ''}</td></tr>`).join('') || emptyRow(7)}</tbody></table>`;
+      <td class="actions">${del && e.Category !== 'SupplierPayment' ? `<button class="btn danger sm" data-delexp="${esc(e.ExpenseID)}">${ico('trash')} حذف</button>` : ''}</td></tr>`).join('') || emptyRow(7)}</tbody></table>`;
 }
 
 /* ---------- Returns (المرتجعات) ---------- */
 function renderReturns() {
   const fin = can('can_view_financials'), review = can('can_approve_returns');
   $$('[data-rf]').forEach(b => b.classList.toggle('active', b.dataset.rf === S.retFilter));
-  const rows = S.data.returns.filter(r => S.retFilter === 'all' || r.Status === S.retFilter).slice().reverse();
+  const rows = byDateDesc(S.data.returns).filter(r => S.retFilter === 'all' || r.Status === S.retFilter);
   $('#retTable').innerHTML = `<table>
     <thead><tr><th>التاريخ</th><th>الفاتورة</th><th>العميل</th><th>الأصناف</th><th>المبلغ</th><th>الحالة</th><th>طلب بواسطة</th><th></th></tr></thead>
     <tbody>${rows.map(r => `<tr>
@@ -410,7 +622,7 @@ function openReturnModal(invoiceId) {
   $('#returnModal').classList.remove('hidden');
 }
 
-/* ---------- Statement (كشف الحساب) ---------- */
+/* ---------- Statement (كشف الحساب العام) ---------- */
 function buildLedger() {
   const rows = [];
   S.data.sales.forEach(s => rows.push({
@@ -450,7 +662,7 @@ function ledgerFiltered() {
 function renderLedger() {
   if (!S.data) return;
   if (!can('can_view_financials')) {
-    $('#ledTable').innerHTML = '<p class="muted">لا تملك صلاحية الإجماليات</p>';
+    $('#ledTable').innerHTML = emptyBox('لا تملك صلاحية الإجماليات');
     return;
   }
   const { all, rows } = ledgerFiltered();
@@ -458,9 +670,10 @@ function renderLedger() {
   $('#ledIn').textContent = money(inT);
   $('#ledOut').textContent = money(outT);
   $('#ledBal').textContent = money(all.length ? all[all.length - 1].balance : 0);
+  const shown = rows.slice().reverse();
   $('#ledTable').innerHTML = `<table>
     <thead><tr><th>التاريخ</th><th>النوع</th><th>البيان</th><th>وارد</th><th>صادر</th><th>الرصيد</th></tr></thead>
-    <tbody>${rows.map(r => `<tr>
+    <tbody>${shown.map(r => `<tr>
       <td>${fmtDay(r.date)}</td><td><span class="tag">${LEDGER_TYPES[r.type]}</span></td><td>${esc(r.desc)}</td>
       <td>${r.inAmt ? `<span class="amt-in">${money(r.inAmt)}</span>` : '—'}</td>
       <td>${r.outAmt ? `<span class="amt-out">${money(r.outAmt)}</span>` : '—'}</td>
@@ -479,8 +692,8 @@ function renderAdmin() {
         <td><span class="badge ${u.role === 'Admin' ? 'gold' : ''}">${esc(u.role)}</span></td>
         <td>${list.map(x => `<span class="tag">${esc(PERMS.find(p => p[0] === x)?.[1] || x)}</span>`).join('')}</td>
         <td class="actions">
-          <button class="btn ghost sm" data-edituser="${esc(u.username)}">تعديل</button>
-          <button class="btn danger sm" data-deluser="${esc(u.username)}">حذف</button>
+          <button class="btn ghost sm" data-edituser="${esc(u.username)}">${ico('edit')} تعديل</button>
+          <button class="btn danger sm" data-deluser="${esc(u.username)}">${ico('trash')} حذف</button>
         </td></tr>`;
     }).join('')}</tbody></table>`;
 }
@@ -492,29 +705,30 @@ function rowsFor(key) {
   switch (key) {
     case 'mirror':
       return S.mirror === 'inventory'
-        ? S.data.inventory.map(i => ({ 'ID': i.ItemID, 'التصنيف': CATS[i.Category] || i.Category, 'الصنف': i.ItemName, 'العيار': i['Karat/Purity'], 'الوزن': i.Weight_g, 'الكمية': i.Quantity, 'السعر': i.UnitPrice }))
-        : S.data.sales.map(s => ({ 'الفاتورة': s.InvoiceID, 'التاريخ': fmtDate(s.DateTime), 'البائع': s.SalespersonName, 'العميل': s.CustomerName, 'الإجمالي': m(s.TotalAmount) }));
+        ? byDateDesc(S.data.inventory, 'LastUpdated').map(i => ({ 'ID': i.ItemID, 'التصنيف': CATS[i.Category] || i.Category, 'الصنف': i.ItemName, 'العيار': i['Karat/Purity'], 'الوزن': i.Weight_g, 'الكمية': i.Quantity, 'السعر': i.UnitPrice }))
+        : byDateDesc(S.data.sales).map(s => ({ 'الفاتورة': s.InvoiceID, 'التاريخ': fmtDate(s.DateTime), 'البائع': s.SalespersonName, 'العميل': s.CustomerName, 'الإجمالي': m(s.TotalAmount) }));
     case 'inventory':
-      return S.data.inventory.map(i => ({ 'ID': i.ItemID, 'التصنيف': CATS[i.Category] || i.Category, 'الصنف': i.ItemName, 'العيار': i['Karat/Purity'], 'الوزن': i.Weight_g, 'الكمية': i.Quantity, 'السعر': i.UnitPrice }));
+      return byDateDesc(S.data.inventory, 'LastUpdated').map(i => ({ 'ID': i.ItemID, 'التصنيف': CATS[i.Category] || i.Category, 'الصنف': i.ItemName, 'العيار': i['Karat/Purity'], 'الوزن': i.Weight_g, 'الكمية': i.Quantity, 'السعر': i.UnitPrice }));
     case 'invoices':
-      return S.data.sales.map(s => ({ 'الفاتورة': s.InvoiceID, 'التاريخ': fmtDate(s.DateTime), 'البائع': s.SalespersonName, 'العميل': s.CustomerName, 'الهاتف': s.CustomerPhone, 'الإجمالي': m(s.TotalAmount), 'الدفع': s.PaymentMethod, 'ملاحظات': s.Notes }));
+      return byDateDesc(S.data.sales).map(s => ({ 'الفاتورة': s.InvoiceID, 'التاريخ': fmtDate(s.DateTime), 'البائع': s.SalespersonName, 'العميل': s.CustomerName, 'الهاتف': s.CustomerPhone, 'الإجمالي': m(s.TotalAmount), 'الدفع': s.PaymentMethod, 'ملاحظات': s.Notes }));
     case 'purchases':
-      return S.data.purchases.map(p => ({ 'التاريخ': fmtDate(p.DateTime), 'المورد': p.SupplierName, 'الأصناف': p.ItemsBought.map(l => `${l.ItemName} x${l.qty} @${l.unitCost}`).join(' | '), 'الإجمالي': m(p.TotalCost), 'المدفوع': m(p.PaidAmount), 'المتبقي': fin ? num(p.TotalCost) - num(p.PaidAmount) : '', 'بواسطة': p.RecordedBy }));
+      return byDateDesc(S.data.purchases).map(p => ({ 'التاريخ': fmtDate(p.DateTime), 'المورد': p.SupplierName, 'الأصناف': p.ItemsBought.map(l => `${l.ItemName} x${l.qty} @${l.unitCost}`).join(' | '), 'الإجمالي': m(p.TotalCost), 'المدفوع': m(p.PaidAmount), 'المتبقي': fin ? num(p.TotalCost) - num(p.PaidAmount) : '', 'بواسطة': p.RecordedBy }));
     case 'suppliers':
-      return S.data.suppliers.map(s => { const st = supplierStats(s.Name); return { 'المورد': s.Name, 'الهاتف': s.Phone, 'عدد التوريدات': st.purch.length, 'إجمالي التوريد': fin ? st.total : '', 'المدفوع': fin ? st.paid : '', 'المستحق': fin ? st.owed : '' }; });
-    case 'supplier': {
-      if (!S.supplierSel) return [];
-      const st = supplierStats(S.supplierSel);
-      const out = [];
-      st.purch.forEach(p => p.ItemsBought.forEach(l => out.push({ 'التاريخ': fmtDate(p.DateTime), 'الصنف': l.ItemName, 'الكمية': l.qty, 'سعر الوحدة': fin ? l.unitCost : '', 'الإجمالي': fin ? l.lineTotal : '', 'رقم التوريد': p.PurchaseID })));
-      return out;
-    }
+      return S.data.suppliers.map(s => { const st = supplierStats(s.Name); return { 'المورد': s.Name, 'الهاتف': s.Phone, 'عدد التوريدات': st.purch.length, 'له': fin ? st.credit : '', 'عليه': fin ? st.debit : '', 'الرصيد': fin ? st.balance : '' }; });
+    case 'supplier':
+      if (!S.stSupplier) return [];
+      return buildStatement(S.stSupplier).slice().reverse().map(r => ({ 'التاريخ': fmtDate(r.date), 'النوع': r.label, 'البيان': r.desc, 'له': fin ? r.credit : '', 'عليه': fin ? r.debit : '', 'الرصيد بعدها': fin ? r.balance : '' }));
     case 'expenses':
-      return S.data.expenses.map(e => ({ 'التاريخ': fmtDate(e.DateTime), 'البند': catLabel(e.Category), 'الوصف': e.Description, 'المورد': e.SupplierName, 'المبلغ': m(e.Amount), 'بواسطة': e.RecordedBy }));
+      return byDateDesc(S.data.expenses).map(e => ({ 'التاريخ': fmtDate(e.DateTime), 'البند': catLabel(e.Category), 'الوصف': e.Description, 'المورد': e.SupplierName, 'المبلغ': m(e.Amount), 'بواسطة': e.RecordedBy }));
     case 'returns':
-      return S.data.returns.map(r => ({ 'التاريخ': fmtDate(r.DateTime), 'الفاتورة': r.InvoiceID, 'العميل': r.CustomerName, 'الأصناف': r.ItemsReturned.map(l => `${l.ItemName} x${l.qty}`).join(' | '), 'المبلغ': m(r.RefundAmount), 'الحالة': RET_STATUS[r.Status] || r.Status, 'طلب بواسطة': r.RequestedBy, 'راجع بواسطة': r.ReviewedBy }));
+      return byDateDesc(S.data.returns).map(r => ({ 'التاريخ': fmtDate(r.DateTime), 'الفاتورة': r.InvoiceID, 'العميل': r.CustomerName, 'الأصناف': r.ItemsReturned.map(l => `${l.ItemName} x${l.qty}`).join(' | '), 'المبلغ': m(r.RefundAmount), 'الحالة': RET_STATUS[r.Status] || r.Status, 'طلب بواسطة': r.RequestedBy, 'راجع بواسطة': r.ReviewedBy }));
     case 'ledger':
-      return ledgerFiltered().rows.map(r => ({ 'التاريخ': fmtDay(r.date), 'النوع': LEDGER_TYPES[r.type], 'البيان': r.desc, 'وارد': r.inAmt, 'صادر': r.outAmt, 'الرصيد': r.balance }));
+      return ledgerFiltered().rows.slice().reverse().map(r => ({ 'التاريخ': fmtDay(r.date), 'النوع': LEDGER_TYPES[r.type], 'البيان': r.desc, 'وارد': r.inAmt, 'صادر': r.outAmt, 'الرصيد': r.balance }));
+    case 'itemhist': {
+      if (!S.itemHist) return [];
+      const h = itemHistRows(S.itemHist);
+      return h ? h.moves.slice().reverse().map(m2 => ({ 'التاريخ': fmtDate(m2.date), 'النوع': m2.label, 'المرجع': m2.ref, 'الطرف': m2.party, 'وارد': m2.kind === 'in' ? m2.qty : 0, 'صادر': m2.kind === 'out' ? m2.qty : 0, 'الرصيد بعدها': m2.after })) : [];
+    }
     default: return [];
   }
 }
@@ -721,6 +935,7 @@ async function handleLogin(e) {
 document.addEventListener('DOMContentLoaded', async () => {
   // Icons
   $$('[data-ico]').forEach(el => { el.innerHTML = ico(el.dataset.ico); });
+  $$('.btn [data-ico], button [data-ico]').forEach(el => { if (!el.innerHTML.trim()) el.innerHTML = ico(el.dataset.ico); });
 
   // Populate selects
   $('#itemForm [name=Category]').innerHTML = Object.entries(CATS).map(([k, v]) => `<option value="${k}">${v} · ${k}</option>`).join('');
@@ -745,7 +960,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   // Search & filter inputs
-  const reRender = () => { renderMirror(); renderPOS(); renderInvoices(); renderInventory(); renderPurchases(); renderSuppliers(); };
+  const reRender = () => { renderMirror(); renderPOS(); renderInvoices(); renderInventory(); renderPurchases(); renderSupplierCards(); };
   ['#mirrorSearch', '#posSearch', '#invoiceSearch', '#invSearch', '#purSearch', '#supSearch'].forEach(sel =>
     $(sel).addEventListener('input', reRender));
   ['#ledFrom', '#ledTo', '#ledType'].forEach(sel => $(sel).addEventListener('change', renderLedger));
@@ -759,9 +974,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   $('#invTable').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.hist) openItemHistory(b.dataset.hist);
     if (b.dataset.edit) openItemModal(S.data.inventory.find(i => i.ItemID === b.dataset.edit));
     if (b.dataset.del) deleteItem(b.dataset.del);
   });
+  $('#ihBack').addEventListener('click', () => showPage(S.prevPage || 'inventory'));
   $('#itemForm').addEventListener('submit', async e => {
     e.preventDefault();
     const f = e.target;
@@ -873,40 +1090,125 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!S.purLines.length) S.purLines.push({ ItemID: '', qty: 1, unitCost: 0 });
     renderPurLines();
   });
+  $('#purCancelEdit').addEventListener('click', resetPurForm);
   $('#purSave').addEventListener('click', async () => {
     const supplierName = $('#purSupplier').value.trim();
     const items = S.purLines.filter(l => l.ItemID).map(l => ({ ItemID: l.ItemID, qty: num(l.qty), unitCost: num(l.unitCost) }));
     if (!supplierName) return toast('اكتب اسم المورد · Enter supplier name', false);
     if (!items.length) return toast('أضف صنف واحد على الأقل · Add at least one item', false);
+    const paidAmount = num($('#purPaid').value);
+    const notes = $('#purNotes').value.trim();
     await run(async () => {
-      const res = await api('createPurchase', { purchase: { supplierName, items, paidAmount: num($('#purPaid').value), notes: $('#purNotes').value.trim() } });
-      toast(`تم تسجيل التوريد · ${res.PurchaseID}`);
-      S.purLines = [{ ItemID: '', qty: 1, unitCost: 0 }];
-      $('#purSupplier').value = '';
-      $('#purPaid').value = '';
-      $('#purNotes').value = '';
-      renderPurLines();
+      if (S.purEdit) {
+        await api('updatePurchase', { purchaseId: S.purEdit, purchase: { items, paidAmount, notes } });
+        toast('تم تعديل التوريد · Updated');
+      } else {
+        const res = await api('createPurchase', { purchase: { supplierName, items, paidAmount, notes } });
+        toast(`تم تسجيل التوريد · ${res.PurchaseID}`);
+      }
+      resetPurForm();
+      await sync();
+    });
+  });
+  $('#purTable').addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.pedit) return editPurchase(b.dataset.pedit);
+    if (b.dataset.pdel) {
+      if (!confirm('حذف هذا التوريد وخصم كمياته من المخزون؟ · Delete supply and deduct stock?')) return;
+      await run(async () => {
+        await api('deletePurchase', { purchaseId: b.dataset.pdel });
+        toast('تم الحذف · Deleted');
+        if (S.purEdit === b.dataset.pdel) resetPurForm();
+        await sync();
+      });
+    }
+  });
+
+  // Suppliers — list
+  $('#supNew').addEventListener('click', () => openSupModal(null));
+  $('#supCards').addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.stsel) {
+      S.stSupplier = b.dataset.stsel;
+      resetStForm();
+      renderSupplierCards();
+      renderStatement();
+      $('#stList').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    if (b.dataset.supedit) openSupModal(S.data.suppliers.find(s => s.SupplierID === b.dataset.supedit));
+    if (b.dataset.supdel) {
+      const s = S.data.suppliers.find(x => x.SupplierID === b.dataset.supdel);
+      if (!confirm(`حذف المورد ${s?.Name || ''}؟ · Delete supplier?`)) return;
+      await run(async () => {
+        await api('deleteSupplier', { supplierId: b.dataset.supdel });
+        toast('تم الحذف · Deleted');
+        await sync();
+      });
+    }
+  });
+  $('#supForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target;
+    await run(async () => {
+      await api('saveSupplier', { supplier: {
+        supplierId: $('#supId').value, name: f.sName.value.trim(), phone: f.sPhone.value.trim(), notes: f.sNotes.value.trim()
+      } });
+      toast('تم حفظ المورد · Saved');
+      $('#supModal').classList.add('hidden');
       await sync();
     });
   });
 
-  // Suppliers
-  $('#supSave').addEventListener('click', async () => {
-    const name = $('#supName').value.trim();
-    if (!name) return toast('اكتب اسم المورد · Enter name', false);
+  // Suppliers — statement
+  $('#stSupplier').addEventListener('change', e => {
+    S.stSupplier = e.target.value;
+    resetStForm();
+    renderStatement();
+  });
+  $('#stList').addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.stedit) return editStatementRow(b.dataset.stedit, b.dataset.stsrc, b.dataset.sttype);
+    if (b.dataset.stdel) {
+      if (!confirm('حذف هذه الحركة؟ · Delete this entry?')) return;
+      const src = b.dataset.stsrc;
+      await run(async () => {
+        if (src === 'pay') await api('deleteExpense', { expenseId: b.dataset.stdel });
+        else await api('deleteSupplierEntry', { entryId: b.dataset.stdel });
+        toast('تم الحذف · Deleted');
+        if (S.stEdit && S.stEdit.id === b.dataset.stdel) resetStForm();
+        await sync();
+      });
+    }
+  });
+  $('#stCancel').addEventListener('click', resetStForm);
+  $('#stSave').addEventListener('click', async () => {
+    if (!S.stSupplier) return toast('اختر مورد الأول · Select supplier', false);
+    const type = $('#stType').value;
+    const amount = num($('#stAmount').value);
+    const notes = $('#stNotes').value.trim();
+    if (amount <= 0) return toast('اكتب المبلغ · Enter amount', false);
     await run(async () => {
-      await api('saveSupplier', { supplier: { name, phone: $('#supPhone').value.trim(), notes: $('#supNotes').value.trim() } });
-      toast('تم حفظ المورد · Supplier saved');
-      ['#supName', '#supPhone', '#supNotes'].forEach(s => $(s).value = '');
+      if (S.stEdit) {
+        if (S.stEdit.src === 'pay') {
+          await api('updateExpense', { expenseId: S.stEdit.id, expense: { amount, description: notes } });
+        } else {
+          if (type === 'pay') throw new Error('لا يمكن تحويل الحركة لسداد · Cannot switch to payment');
+          await api('updateSupplierEntry', { entryId: S.stEdit.id, entry: { type: type === 'receivable' ? 'Receivable' : 'Credit', amount, notes } });
+        }
+        toast('تم تعديل الحركة · Updated');
+      } else if (type === 'pay') {
+        await api('createSupplierPayment', { payment: { supplierName: S.stSupplier, amount, notes } });
+        toast('تم تسجيل السداد · Payment saved');
+      } else {
+        await api('createSupplierEntry', { entry: { supplierName: S.stSupplier, type, amount, notes } });
+        toast('تم تسجيل الحركة · Entry saved');
+      }
+      resetStForm();
       await sync();
     });
   });
-  $('#supTable').addEventListener('click', e => {
-    const b = e.target.closest('[data-sup]'); if (!b) return;
-    S.supplierSel = b.dataset.sup;
-    renderSupplierDetail();
-    $('#supDetailCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
+
+  // Supplier modal submit handled above (supForm)
 
   // Expenses
   $('#expSave').addEventListener('click', async () => {
@@ -962,7 +1264,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!document.hidden && S.user) sync();
   });
 
-  // 3D tilt on cards (not on the login card, and not on touch screens)
+  // 3D tilt on cards (not on touch screens)
   document.addEventListener('mousemove', e => {
     const el = e.target.closest('.tilt');
     if (!el || window.matchMedia('(hover: none)').matches) return;
