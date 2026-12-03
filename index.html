@@ -6,8 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Maha Diamond | مها دايموند</title>
   <link rel="icon" href="data:,">
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&family=Playfair+Display:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 
@@ -34,40 +34,48 @@
       <div><b class="gold-text">MAHA</b><small>DIAMOND</small></div>
     </div>
     <nav>
-      <button class="nav-btn active" data-page="dashboard"><i>◆</i> الرئيسية · Dashboard</button>
-      <button class="nav-btn" data-page="pos" data-perm="can_sell"><i>◆</i> المبيعات · POS</button>
-      <button class="nav-btn" data-page="invoices" data-perm="can_sell"><i>◆</i> الفواتير · Invoices</button>
-      <button class="nav-btn" data-page="inventory"><i>◆</i> المخزون · Inventory</button>
-      <button class="nav-btn" data-page="admin" data-perm="can_manage_users"><i>◆</i> الصلاحيات · Admin</button>
+      <button class="nav-btn active" data-page="dashboard"><i data-ico="dashboard"></i><span>الرئيسية · Dashboard</span></button>
+      <button class="nav-btn" data-page="pos" data-perm="can_sell"><i data-ico="pos"></i><span>المبيعات · POS</span></button>
+      <button class="nav-btn" data-page="invoices" data-perm="can_sell"><i data-ico="invoices"></i><span>الفواتير · Invoices</span></button>
+      <button class="nav-btn" data-page="inventory"><i data-ico="inventory"></i><span>المخزون · Inventory</span></button>
+      <button class="nav-btn" data-page="purchases" data-perm="can_record_purchases"><i data-ico="purchases"></i><span>التوريد · Purchases</span></button>
+      <button class="nav-btn" data-page="suppliers" data-perm="can_record_purchases"><i data-ico="suppliers"></i><span>الموردين · Suppliers</span></button>
+      <button class="nav-btn" data-page="expenses" data-perm="can_record_expenses"><i data-ico="expenses"></i><span>المصاريف · Expenses</span></button>
+      <button class="nav-btn" data-page="returns" data-perm="can_request_returns,can_approve_returns"><i data-ico="returns"></i><span>المرتجعات · Returns</span></button>
+      <button class="nav-btn" data-page="ledger" data-perm="can_view_financials"><i data-ico="ledger"></i><span>كشف الحساب · Statement</span></button>
+      <button class="nav-btn" data-page="admin" data-perm="can_manage_users"><i data-ico="admin"></i><span>الصلاحيات · Admin</span></button>
     </nav>
   </aside>
 
   <main>
     <header class="topbar">
-      <button id="menuBtn" class="icon-btn" aria-label="menu">☰</button>
+      <button id="menuBtn" class="icon-btn" aria-label="menu"><i data-ico="more"></i></button>
       <div class="top-title gold-text">Maha Diamond</div>
       <div class="top-right">
         <div class="user-chip"><b id="uName"></b><small id="uRole"></small></div>
         <span id="syncStatus" class="sync-dot" title="Live sync"></span>
-        <button id="logoutBtn" class="btn ghost sm">خروج · Logout</button>
+        <button id="logoutBtn" class="btn ghost sm"><i data-ico="logout"></i><span>خروج</span></button>
       </div>
     </header>
 
     <!-- DASHBOARD -->
     <section class="page" id="page-dashboard">
       <div class="kpis">
-        <div class="card kpi tilt"><span>مبيعات اليوم · Today</span><b id="kToday">—</b></div>
-        <div class="card kpi tilt"><span>إيرادات الشهر · Monthly</span><b id="kMonth">—</b></div>
-        <div class="card kpi tilt"><span>القطع بالمخزن · Pieces</span><b id="kPieces">—</b></div>
-        <div class="card kpi tilt warn"><span>تنبيه نقص · Low stock</span><b id="kLow">—</b><small id="kLowHint"></small></div>
+        <div class="card kpi"><span>مبيعات اليوم</span><b id="kToday">—</b></div>
+        <div class="card kpi"><span>إيرادات الشهر</span><b id="kMonth">—</b></div>
+        <div class="card kpi"><span>القطع بالمخزن</span><b id="kPieces">—</b></div>
+        <div class="card kpi warn"><span>تنبيه نقص</span><b id="kLow">—</b><small id="kLowHint"></small></div>
       </div>
       <div class="card">
         <div class="toolbar">
           <div class="seg">
-            <button data-mirror="inventory" class="active">المخزون · Inventory</button>
-            <button data-mirror="sales">المبيعات · Sales</button>
+            <button data-mirror="inventory" class="active">المخزون</button>
+            <button data-mirror="sales">المبيعات</button>
           </div>
-          <input id="mirrorSearch" class="search" placeholder="بحث… · Search">
+          <div class="tb-right">
+            <input id="mirrorSearch" class="search" placeholder="بحث… · Search">
+            <button class="btn ghost sm" data-export="mirror"><i data-ico="export"></i><span>Excel</span></button>
+          </div>
         </div>
         <div id="mirrorTable" class="tbl"></div>
       </div>
@@ -82,7 +90,7 @@
         </div>
         <div class="card cart">
           <div id="editBanner" class="banner hidden"></div>
-          <h3>سلة الفاتورة · Cart</h3>
+          <h3>سلة الفاتورة</h3>
           <div class="tbl"><table>
             <thead><tr><th>الصنف</th><th>الكمية</th><th>خصم</th><th>الإجمالي</th><th></th></tr></thead>
             <tbody id="cartBody"></tbody>
@@ -108,7 +116,11 @@
     <section class="page hidden" id="page-invoices">
       <div class="card">
         <div class="toolbar">
-          <input id="invoiceSearch" class="search" placeholder="بحث برقم الفاتورة أو العميل… · Search">
+          <h3>الفواتير</h3>
+          <div class="tb-right">
+            <input id="invoiceSearch" class="search" placeholder="بحث برقم الفاتورة أو العميل… · Search">
+            <button class="btn ghost sm" data-export="invoices"><i data-ico="export"></i><span>Excel</span></button>
+          </div>
         </div>
         <div id="invoiceTable" class="tbl"></div>
       </div>
@@ -120,9 +132,137 @@
         <div class="chips" id="catChips"></div>
         <div class="toolbar">
           <input id="invSearch" class="search" placeholder="بحث… · Search">
-          <button id="addItemBtn" class="btn sm">+ صنف جديد · New item</button>
+          <div class="tb-right">
+            <button id="addItemBtn" class="btn sm">+ صنف جديد</button>
+            <button class="btn ghost sm" data-export="inventory"><i data-ico="export"></i><span>Excel</span></button>
+          </div>
         </div>
         <div id="invTable" class="tbl"></div>
+      </div>
+    </section>
+
+    <!-- PURCHASES (التوريد) -->
+    <section class="page hidden" id="page-purchases">
+      <div class="card">
+        <div class="toolbar"><h3>تسجيل توريد</h3></div>
+        <div class="form-grid">
+          <label>المورد · Supplier<input id="purSupplier" list="supList" placeholder="اسم المورد"></label>
+          <label>المدفوع الآن · Paid now<input id="purPaid" type="number" min="0" step="0.01" placeholder="0"></label>
+          <label class="span2">ملاحظات · Notes<input id="purNotes"></label>
+        </div>
+        <div id="purLines" class="pl-list"></div>
+        <div class="toolbar">
+          <button id="purAdd" class="btn ghost sm" type="button">+ صنف</button>
+          <div class="total-pill">الإجمالي <b id="purTotal">0</b></div>
+        </div>
+        <button id="purSave" class="btn block" type="button">حفظ التوريد</button>
+      </div>
+      <div class="card">
+        <div class="toolbar">
+          <h3>سجل التوريدات</h3>
+          <div class="tb-right">
+            <input id="purSearch" class="search" placeholder="بحث… · Search">
+            <button class="btn ghost sm" data-export="purchases"><i data-ico="export"></i><span>Excel</span></button>
+          </div>
+        </div>
+        <div id="purTable" class="tbl"></div>
+      </div>
+    </section>
+
+    <!-- SUPPLIERS (الموردين) -->
+    <section class="page hidden" id="page-suppliers">
+      <div class="card">
+        <div class="toolbar"><h3>إضافة مورد</h3></div>
+        <div class="form-grid">
+          <label>اسم المورد · Name<input id="supName"></label>
+          <label>الهاتف · Phone<input id="supPhone"></label>
+          <label class="span2">ملاحظات · Notes<input id="supNotes"></label>
+        </div>
+        <button id="supSave" class="btn block" type="button">حفظ المورد</button>
+      </div>
+      <div class="card">
+        <div class="toolbar">
+          <h3>الموردين والمستحقات</h3>
+          <div class="tb-right">
+            <input id="supSearch" class="search" placeholder="بحث… · Search">
+            <button class="btn ghost sm" data-export="suppliers"><i data-ico="export"></i><span>Excel</span></button>
+          </div>
+        </div>
+        <div id="supTable" class="tbl"></div>
+      </div>
+      <div class="card hidden" id="supDetailCard">
+        <div class="toolbar">
+          <h3 id="supDetailTitle">تفاصيل المورد</h3>
+          <button class="btn ghost sm" data-export="supplier"><i data-ico="export"></i><span>Excel</span></button>
+        </div>
+        <div id="supDetail" class="tbl"></div>
+      </div>
+    </section>
+
+    <!-- EXPENSES (المصاريف) -->
+    <section class="page hidden" id="page-expenses">
+      <div class="card">
+        <div class="toolbar"><h3>تسجيل مصروف</h3></div>
+        <div class="form-grid">
+          <label>البند · Category<select id="expCat"></select></label>
+          <label>المبلغ · Amount<input id="expAmount" type="number" min="0" step="0.01" placeholder="0"></label>
+          <label>الوصف · Description<input id="expDesc"></label>
+          <label>المورد (اختياري) · Supplier<input id="expSupplier" list="supList" placeholder="للدفعات للموردين"></label>
+        </div>
+        <button id="expSave" class="btn block" type="button">حفظ المصروف</button>
+      </div>
+      <div class="card">
+        <div class="toolbar">
+          <h3>سجل المصاريف</h3>
+          <div class="tb-right">
+            <div class="total-pill">الإجمالي <b id="expTotal">0</b></div>
+            <button class="btn ghost sm" data-export="expenses"><i data-ico="export"></i><span>Excel</span></button>
+          </div>
+        </div>
+        <div id="expTable" class="tbl"></div>
+      </div>
+    </section>
+
+    <!-- RETURNS (المرتجعات) -->
+    <section class="page hidden" id="page-returns">
+      <div class="card">
+        <div class="toolbar">
+          <div class="seg" id="retFilter">
+            <button data-rf="all" class="active">الكل</button>
+            <button data-rf="Pending">قيد المراجعة</button>
+            <button data-rf="Approved">مقبول</button>
+            <button data-rf="Rejected">مرفوض</button>
+          </div>
+          <button class="btn ghost sm" data-export="returns"><i data-ico="export"></i><span>Excel</span></button>
+        </div>
+        <div id="retTable" class="tbl"></div>
+      </div>
+    </section>
+
+    <!-- STATEMENT (كشف الحساب) -->
+    <section class="page hidden" id="page-ledger">
+      <div class="kpis three">
+        <div class="card kpi"><span>إجمالي الوارد</span><b id="ledIn" class="in">—</b></div>
+        <div class="card kpi"><span>إجمالي الصادر</span><b id="ledOut" class="out">—</b></div>
+        <div class="card kpi"><span>المتبقي الحالي</span><b id="ledBal">—</b></div>
+      </div>
+      <div class="card">
+        <div class="toolbar">
+          <div class="form-grid filters">
+            <label>من · From<input id="ledFrom" type="date"></label>
+            <label>إلى · To<input id="ledTo" type="date"></label>
+            <label>النوع · Type<select id="ledType">
+              <option value="all">الكل</option>
+              <option value="sale">بيع</option>
+              <option value="supply">توريد</option>
+              <option value="supplier">دفعة مورد</option>
+              <option value="expense">مصروف</option>
+              <option value="refund">مرتجع</option>
+            </select></label>
+          </div>
+          <button class="btn ghost sm" data-export="ledger"><i data-ico="export"></i><span>Excel</span></button>
+        </div>
+        <div id="ledTable" class="tbl"></div>
       </div>
     </section>
 
@@ -130,14 +270,23 @@
     <section class="page hidden" id="page-admin">
       <div class="card">
         <div class="toolbar">
-          <h3>المستخدمون والصلاحيات · Users</h3>
-          <button id="addUserBtn" class="btn sm">+ مستخدم جديد · New user</button>
+          <h3>المستخدمون والصلاحيات</h3>
+          <button id="addUserBtn" class="btn sm">+ مستخدم جديد</button>
         </div>
         <div id="usersTable" class="tbl"></div>
       </div>
     </section>
   </main>
 </div>
+
+<!-- BOTTOM BAR (mobile) -->
+<nav class="bottom-nav" id="bottomNav">
+  <button data-page="dashboard" class="active"><i data-ico="dashboard"></i><span>الرئيسية</span></button>
+  <button data-page="pos" data-perm="can_sell"><i data-ico="pos"></i><span>البيع</span></button>
+  <button data-page="invoices" data-perm="can_sell"><i data-ico="invoices"></i><span>الفواتير</span></button>
+  <button data-page="inventory"><i data-ico="inventory"></i><span>المخزون</span></button>
+  <button id="moreBtn"><i data-ico="more"></i><span>المزيد</span></button>
+</nav>
 
 <!-- ITEM MODAL -->
 <div id="itemModal" class="modal hidden">
@@ -153,8 +302,8 @@
       <label>السعر · Unit price<input name="UnitPrice" type="number" step="0.01" min="0" required></label>
     </div>
     <div class="modal-actions">
-      <button class="btn" type="submit">حفظ · Save</button>
-      <button type="button" class="btn ghost" data-close="itemModal">إلغاء · Cancel</button>
+      <button class="btn" type="submit">حفظ</button>
+      <button type="button" class="btn ghost" data-close="itemModal">إلغاء</button>
     </div>
   </form>
 </div>
@@ -167,21 +316,36 @@
       <label>اسم المستخدم · Username<input name="username" required></label>
       <label>الاسم الكامل · Full name<input name="fullName" required></label>
       <label>كلمة المرور · Password<input name="password" type="password"></label>
-      <label>الدور · Role<select name="role"><option value="Staff">Staff · موظف</option><option value="Admin">Admin · مدير</option></select></label>
+      <label>الدور · Role<select name="role"><option value="Staff">موظف · Staff</option><option value="Admin">مدير · Admin</option></select></label>
     </div>
     <p class="muted">الصلاحيات · Permissions</p>
     <div id="permBoxes" class="perm-grid"></div>
     <div class="modal-actions">
-      <button class="btn" type="submit">حفظ · Save</button>
-      <button type="button" class="btn ghost" data-close="userModal">إلغاء · Cancel</button>
+      <button class="btn" type="submit">حفظ</button>
+      <button type="button" class="btn ghost" data-close="userModal">إلغاء</button>
     </div>
   </form>
 </div>
 
+<!-- RETURN REQUEST MODAL -->
+<div id="returnModal" class="modal hidden">
+  <form id="retForm" class="modal-box">
+    <h3 id="retTitle"></h3>
+    <div id="retItems" class="tbl"></div>
+    <label>سبب المرتجع · Reason<textarea name="reason" rows="2"></textarea></label>
+    <div class="modal-actions">
+      <button class="btn" type="submit">إرسال الطلب</button>
+      <button type="button" class="btn ghost" data-close="returnModal">إلغاء</button>
+    </div>
+  </form>
+</div>
+
+<datalist id="supList"></datalist>
 <div id="toasts" class="toasts"></div>
 
-<script src="config.js?v=4"></script>
-<script src="logo.js?v=4"></script>
-<script src="app.js?v=4" defer></script>
+<script src="config.js"></script>
+<script src="logo.js?v=5"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="app.js?v=5" defer></script>
 </body>
 </html>
